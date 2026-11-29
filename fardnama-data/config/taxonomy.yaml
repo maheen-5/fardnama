@@ -3,9 +3,14 @@
 # This file holds only what the code needs. Per-source label mappings live in mappings/*.csv.
 # Change a rule here -> bump `version` -> rebuild the dataset as the matching data/processed/v<version>/.
 
-version: 1
+version: 2
 # Label "None" was renamed to "Neutral" on 2026-10-18: pandas reads the text None in a CSV as a missing value.
-last_updated: "2026-10-13"
+# v2 (2026-11-29): half of the hard-negative set moves into training as Neutral (see hard_negative_sets),
+#                  and a probability calibrator is added on top of the SVM (see baseline.calibration).
+#                  The train/val/test split of every other row is identical to v1, so v1 and v2 test
+#                  results can be compared directly.
+#                  To rebuild v1 exactly: set version: 1 and train_fraction: 0, and remove baseline.calibration.
+last_updated: "2026-11-29"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
 # Section 1 — the five target categories. Scripts must reject any label not listed here
@@ -37,10 +42,22 @@ hard_negative_sets:
     source: s5_rizwan
     original_labels: ["4"]          # Profane/Untargeted
     purpose: "Casual profanity a keyword approach would wrongly flag."
+    # v2: this share of the set is added to TRAIN with train_label; the rest stays held out as the
+    # false-alarm test (hard_negatives.csv). Seeded, and separate from the main split.
+    # Why Neutral: the profanity is untargeted, and Harassment requires a targeted person (Section 1).
+    train_fraction: 0.5
+    train_label: Neutral
 
 # Section 4 / 6 — training and reporting rules for the baseline.
 baseline:
   class_weight: balanced
+  # v2: a CalibratedClassifierCV is fitted on the validation set on top of the frozen final SVM,
+  # so the model gives probabilities (docs/interfaces.md: scores and confidence). The label still
+  # comes from the balanced SVM. Sigmoid, not isotonic, because Threat has only 9 validation rows.
+  calibration:
+    method: sigmoid
+    fit_on: val
+  low_confidence_threshold: 0.5   # docs/interfaces.md, low_confidence (open question 1)
   report_per: [class, language, source]
   report_with_and_without: [s1_roman_urdu_abuse]   # suspected synthetic, unconfirmed
   split:
