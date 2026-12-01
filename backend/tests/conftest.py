@@ -1,4 +1,7 @@
-"""Shared fixtures for the classification tests.
+"""Shared fixtures for the backend tests.
+
+isolated_audit_log (autouse): every test writes the forensics audit log to its own temporary
+file, so running the tests never adds lines to the real log in backend/logs/.
 
 The real model (about 34 MB) is not in Git, so the tests build a TINY model with the same
 structure as the dataset-v2 file saved by fardnama-data/baseline/train_svm.py:
@@ -14,6 +17,7 @@ from sklearn.model_selection import KFold
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
+from app.services.audit import reset_audit_cache
 from app.services.classifier_model import reset_classifier_cache
 
 TINY_DATA = {
@@ -65,3 +69,13 @@ def use_tiny_model(tiny_model_path, monkeypatch):
     reset_classifier_cache()
     yield tiny_model_path
     reset_classifier_cache()
+
+
+@pytest.fixture(autouse=True)
+def isolated_audit_log(tmp_path, monkeypatch):
+    """Point the forensics audit log at a per-test file (see app/services/audit.py)."""
+    path = tmp_path / "forensics_audit.log"
+    monkeypatch.setenv("FARDNAMA_AUDIT_LOG", str(path))
+    reset_audit_cache()
+    yield path
+    reset_audit_cache()
