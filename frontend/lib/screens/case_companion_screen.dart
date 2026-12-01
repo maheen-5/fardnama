@@ -1,11 +1,10 @@
-import 'dart:async';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_copy.dart';
 import '../models/demo_case.dart';
 import '../theme/app_theme.dart';
+import '../widgets/case_companion_widgets.dart';
 
 class CaseCompanionScreen extends StatefulWidget {
   const CaseCompanionScreen({super.key});
@@ -14,11 +13,15 @@ class CaseCompanionScreen extends StatefulWidget {
   State<CaseCompanionScreen> createState() => _CaseCompanionScreenState();
 }
 
+/// Which full-screen view is shown: the consent notice, the mocked login,
+/// or the nine-step demonstration itself.
+enum _Gate { notice, login, app }
+
 class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
+  _Gate _gate = _Gate.notice;
   bool _isUrdu = false;
   bool _acceptedNotice = false;
   bool _useUsername = false;
-  bool _isLoggedIn = false;
   bool _reportGenerated = false;
   int _activeStep = 0;
   final Set<String> _platforms = {};
@@ -27,7 +30,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   String? _chatReply;
 
   AppCopy get _copy => AppCopy(_isUrdu);
-  String t(String key) => _copy.call(key);
+  String t(String key) => _copy(key);
 
   void _changeLanguage(bool isUrdu) {
     setState(() => _isUrdu = isUrdu);
@@ -35,20 +38,20 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
 
   void _continueFromNotice() {
     if (_acceptedNotice) {
-      setState(() => _activeStep = -1);
+      setState(() => _gate = _Gate.login);
     }
   }
 
   void _startDemo() {
     setState(() {
-      _isLoggedIn = true;
+      _gate = _Gate.app;
       _activeStep = 0;
     });
   }
 
   void _goToStep(int index) {
     setState(() {
-      _activeStep = index.clamp(0, 8).toInt();
+      _activeStep = index.clamp(0, DemoCase.stepCount - 1);
       _chatReply = null;
     });
   }
@@ -81,13 +84,14 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   void _showSosDialog() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => _SosDialog(copy: _copy),
+      builder: (dialogContext) => SosDialog(copy: _copy),
     );
   }
 
   Widget _languageSwitch({bool onDark = false}) {
-    final background =
-        onDark ? Colors.white.withOpacity(.08) : AppTheme.bark.withOpacity(.06);
+    final background = onDark
+        ? Colors.white.withValues(alpha: .08)
+        : AppTheme.bark.withValues(alpha: .06);
     return Container(
       decoration: BoxDecoration(
         color: background,
@@ -97,13 +101,13 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _LanguageChoice(
+          LanguageChoice(
             label: 'EN',
             selected: !_isUrdu,
             onDark: onDark,
             onTap: () => _changeLanguage(false),
           ),
-          _LanguageChoice(
+          LanguageChoice(
             label: 'اردو',
             selected: _isUrdu,
             onDark: onDark,
@@ -191,7 +195,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         border: Border.all(color: AppTheme.line),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.bark.withOpacity(.14),
+            color: AppTheme.bark.withValues(alpha: .14),
             blurRadius: 42,
             offset: const Offset(0, 18),
           ),
@@ -230,7 +234,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
               separatorBuilder: (_, __) => const SizedBox(height: 14),
               itemBuilder: (context, index) {
                 final item = items[index];
-                return _NoticeItem(
+                return NoticeItem(
                   iconText: item.$1,
                   title: t(item.$2),
                   body: t(item.$3),
@@ -239,16 +243,22 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            activeColor: AppTheme.olive,
-            value: _acceptedNotice,
-            onChanged: (value) =>
-                setState(() => _acceptedNotice = value ?? false),
-            title: Text(
-              t('agreeNotice'),
-              style: const TextStyle(color: AppTheme.inkSoft, fontSize: 12.5),
+          Material(
+            color: Colors.transparent,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: AppTheme.olive,
+              value: _acceptedNotice,
+              onChanged: (value) =>
+                  setState(() => _acceptedNotice = value ?? false),
+              title: Text(
+                t('agreeNotice'),
+                style: const TextStyle(
+                  color: AppTheme.inkSoft,
+                  fontSize: 12.5,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -284,12 +294,12 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
             ),
             child: Row(
               children: [
-                _LoginTab(
+                LoginTab(
                   label: t('caseNumber'),
                   selected: !_useUsername,
                   onTap: () => setState(() => _useUsername = false),
                 ),
-                _LoginTab(
+                LoginTab(
                   label: t('username'),
                   selected: _useUsername,
                   onTap: () => setState(() => _useUsername = true),
@@ -434,7 +444,16 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [_brand(onDark: true), _languageSwitch(onDark: true)],
+            children: [
+              Flexible(
+                child: FittedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  fit: BoxFit.scaleDown,
+                  child: _brand(onDark: true),
+                ),
+              ),
+              _languageSwitch(onDark: true),
+            ],
           ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(44, 9, 0, 20),
@@ -449,7 +468,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
           Expanded(
             child: ListView.builder(
-              itemCount: DemoCase.steps.length,
+              itemCount: DemoCase.stepCount,
               itemBuilder: (context, index) => _sidebarStep(index),
             ),
           ),
@@ -563,7 +582,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
             height: 59,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              itemCount: DemoCase.steps.length,
+              itemCount: DemoCase.stepCount,
               itemBuilder: (context, index) {
                 final active = index == _activeStep;
                 final done = index < _activeStep;
@@ -750,19 +769,19 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   }
 
   Widget _uploadStep() {
-    final platformOptions = [
-      ('whatsapp', 'whatsapp'),
-      ('instagram', 'instagram'),
-      ('messenger', 'messenger'),
-      ('discord', 'discord'),
-      ('snapchat', 'snapchat'),
-      ('plainText', 'plainText'),
+    const platformOptions = [
+      'whatsapp',
+      'instagram',
+      'messenger',
+      'discord',
+      'snapchat',
+      'plainText',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('uploadTitle'), t('uploadDesc')),
-        _DemoCard(
+        DemoCard(
           child: Column(
             children: [
               Container(
@@ -809,16 +828,16 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
                       runSpacing: 7,
                       alignment: WrapAlignment.center,
                       children: [
-                        for (final option in platformOptions)
+                        for (final platform in platformOptions)
                           FilterChip(
-                            label: Text(t(option.$2)),
-                            selected: _platforms.contains(option.$1),
+                            label: Text(t(platform)),
+                            selected: _platforms.contains(platform),
                             onSelected: (selected) {
                               setState(() {
                                 if (selected) {
-                                  _platforms.add(option.$1);
+                                  _platforms.add(platform);
                                 } else {
-                                  _platforms.remove(option.$1);
+                                  _platforms.remove(platform);
                                 }
                               });
                             },
@@ -826,7 +845,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
                             backgroundColor: AppTheme.sage,
                             selectedColor: AppTheme.olive,
                             labelStyle: TextStyle(
-                              color: _platforms.contains(option.$1)
+                              color: _platforms.contains(platform)
                                   ? Colors.white
                                   : AppTheme.oliveDeep,
                               fontSize: 11.5,
@@ -875,7 +894,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         ),
         const SizedBox(height: 18),
         _twoColumn(
-          _DemoCard(
+          DemoCard(
             title: t('captureTitle'),
             subtitle: t('captureSub'),
             child: _fieldList([
@@ -885,7 +904,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
               ('fileSize', 'autoDetected'),
             ]),
           ),
-          _DemoCard(
+          DemoCard(
             title: t('accountTitle'),
             subtitle: t('accountSub'),
             child: _fieldList([
@@ -897,7 +916,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        _Disclaimer(text: t('controlNote')),
+        Disclaimer(text: t('controlNote')),
       ],
     );
   }
@@ -913,13 +932,13 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('processingTitle'), t('processingDesc')),
-        _DemoCard(
+        DemoCard(
           title: t('queueTitle'),
           subtitle: t('queueSub'),
           child: Column(
             children: [
               for (final task in tasks)
-                _ProcessingRow(
+                ProcessingRow(
                   isDone: task.$1,
                   title: t(task.$2),
                   detail: task.$3 == 'fingerprintSub' ? t(task.$3) : task.$3,
@@ -929,10 +948,10 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        _DemoCard(
+        DemoCard(
           title: t('quietCheck'),
           subtitle: t('quietSub'),
-          child: _Recommendation(text: t('quietBody')),
+          child: Recommendation(text: t('quietBody')),
         ),
         const SizedBox(height: 18),
         _elaReportCard(),
@@ -941,13 +960,13 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   }
 
   Widget _elaReportCard() {
-    return _DemoCard(
+    return DemoCard(
       title: t('elaTitle'),
       subtitle: t('elaSub'),
       child: Column(
         children: [
           for (final finding in DemoCase.elaFindings)
-            _ElaFindingRow(finding: finding, copy: _copy),
+            ElaFindingRow(finding: finding, copy: _copy),
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -961,9 +980,9 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
             ),
           ),
           for (final check in DemoCase.elaEditChecks)
-            _ElaEditCheckRow(check: check, copy: _copy),
+            ElaEditCheckRow(check: check, copy: _copy),
           const SizedBox(height: 10),
-          _Recommendation(text: t('elaCaution')),
+          Recommendation(text: t('elaCaution')),
         ],
       ),
     );
@@ -981,21 +1000,21 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('classificationTitle'), t('classificationDesc')),
-        _DemoCard(
+        DemoCard(
           title: t('patternsTitle'),
           subtitle: t('basedOnItems'),
           child: Column(
             children: [
               for (final row in rows)
-                _PatternBar(label: t(row.$1), value: row.$2),
+                PatternBar(label: t(row.$1), value: row.$2),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        _DemoCard(
+        DemoCard(
           title: t('closerLook'),
           subtitle: t('clusterExample'),
-          child: _Recommendation(text: t('clusterText')),
+          child: Recommendation(text: t('clusterText')),
         ),
       ],
     );
@@ -1006,7 +1025,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('assessmentTitle'), t('assessmentDesc')),
-        _DemoCard(
+        DemoCard(
           title: t('overallSeverity'),
           subtitle: t('severitySub'),
           child: LayoutBuilder(
@@ -1046,10 +1065,10 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
               );
               final scale = Column(
                 children: [
-                  _SeverityRow(t('low'), const Color(0xFFAEB48C)),
-                  _SeverityRow(t('medium'), AppTheme.chestnut),
-                  _SeverityRow(t('high'), const Color(0xFFA85B3F)),
-                  _SeverityRow(t('critical'), AppTheme.brick),
+                  SeverityRow(t('low'), const Color(0xFFAEB48C)),
+                  SeverityRow(t('medium'), AppTheme.chestnut),
+                  SeverityRow(t('high'), const Color(0xFFA85B3F)),
+                  SeverityRow(t('critical'), AppTheme.brick),
                 ],
               );
               if (constraints.maxWidth < 520) {
@@ -1069,7 +1088,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         ),
         const SizedBox(height: 18),
         _twoColumn(
-          _DemoCard(
+          DemoCard(
             title: t('legalGrounding'),
             subtitle: t('mappedReference'),
             child: _keyValueList([
@@ -1078,7 +1097,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
               (t('reportingBody'), t('fia')),
             ]),
           ),
-          _DemoCard(
+          DemoCard(
             title: t('checksTitle'),
             subtitle: t('checksSub'),
             child: _fieldList([
@@ -1090,9 +1109,9 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        _DemoCard(
+        DemoCard(
           title: t('recommendation'),
-          child: _Recommendation(text: t('recommendationBody')),
+          child: Recommendation(text: t('recommendationBody')),
         ),
       ],
     );
@@ -1101,7 +1120,12 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   Widget _timelineStep() {
     final events = [
       ('Aug 28, 2026 · 9:14 PM', 'firstContact', 'firstContactDesc', false),
-      ('Aug 30, 2026 · 11:02 PM', 'messagesRepeat', 'messagesRepeatDesc', false),
+      (
+        'Aug 30, 2026 · 11:02 PM',
+        'messagesRepeat',
+        'messagesRepeatDesc',
+        false
+      ),
       ('Sep 1, 2026 · 8:47 PM', 'directThreat', 'directThreatDesc', true),
       ('Sep 2, 2026 · 7:20 PM', 'detailsShared', 'detailsSharedDesc', true),
     ];
@@ -1109,11 +1133,11 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('timelineTitle'), t('timelineDesc')),
-        _DemoCard(
+        DemoCard(
           child: Column(
             children: [
               for (int i = 0; i < events.length; i++)
-                _TimelineEvent(
+                TimelineEvent(
                   date: events[i].$1,
                   title: t(events[i].$2),
                   detail: t(events[i].$3),
@@ -1130,18 +1154,23 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   Widget _vaultStep() {
     final entries = [
       ('IMG_0231.png', 'addedWhatsApp', Icons.image_outlined, 'WhatsApp'),
-      ('instagram_export.json', 'addedInstagram', Icons.forum_outlined, 'Instagram'),
+      (
+        'instagram_export.json',
+        'addedInstagram',
+        Icons.forum_outlined,
+        'Instagram'
+      ),
       ('personal_notes.txt', 'addedNotes', Icons.description_outlined, 'Notes'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('vaultTitle'), t('vaultDesc')),
-        _DemoCard(
+        DemoCard(
           child: Column(
             children: [
               for (final entry in entries)
-                _VaultEntry(
+                VaultEntry(
                   filename: entry.$1,
                   subtitle: t(entry.$2),
                   icon: entry.$3,
@@ -1186,7 +1215,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       children: [
         _pageHeading(t('reportTitle'), t('reportDesc')),
         _twoColumn(
-          _DemoCard(
+          DemoCard(
             title: t('includedTitle'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1198,19 +1227,21 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
                   'fingerprints',
                   'nextSteps',
                 ])
-                  _FieldRow(label: t(item), value: t('included')),
+                  FieldRow(label: t(item), value: t('included')),
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: () => setState(() => _reportGenerated = true),
                   icon: const Icon(Icons.description_outlined),
                   label: Text(
-                    _reportGenerated ? t('reportGenerated') : t('generateReport'),
+                    _reportGenerated
+                        ? t('reportGenerated')
+                        : t('generateReport'),
                   ),
                 ),
               ],
             ),
           ),
-          _DemoCard(
+          DemoCard(
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(22),
@@ -1238,7 +1269,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
                         for (final section in reportSections)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: _ReportSection(
+                            child: ReportSection(
                               title: t(section.$1),
                               body: t(section.$2),
                             ),
@@ -1269,7 +1300,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        _Disclaimer(text: t('reportDisclaimer')),
+        Disclaimer(text: t('reportDisclaimer')),
       ],
     );
   }
@@ -1284,17 +1315,18 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('supportTitle'), t('supportDesc')),
-        _DemoCard(
+        DemoCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ChatBubble(text: t('botIntro')),
-              _ChatBubble(text: t('userQuestion'), isUser: true),
-              _ChatBubble(
-                text: '${t('botAnswer')}\n\n${t('officeName')}\n${t('officeSub')}',
+              ChatBubble(text: t('botIntro')),
+              ChatBubble(text: t('userQuestion'), isUser: true),
+              ChatBubble(
+                text:
+                    '${t('botAnswer')}\n\n${t('officeName')}\n${t('officeSub')}',
               ),
               if (_chatReply case final reply?)
-                _ChatBubble(text: reply, isUser: true),
+                ChatBubble(text: reply, isUser: true),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -1315,7 +1347,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         ),
         const SizedBox(height: 18),
         _twoColumn(
-          _DemoCard(
+          DemoCard(
             title: t('beforeGoing'),
             child: _fieldList([
               ('reportReady', 'ready'),
@@ -1323,7 +1355,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
               ('evidenceCopy', 'optional'),
             ]),
           ),
-          _DemoCard(
+          DemoCard(
             title: t('needNow'),
             child: _fieldList([
               ('trustedContact', 'notify'),
@@ -1340,13 +1372,13 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _pageHeading(t('safetyTitle'), t('safetyDesc')),
-        _DemoCard(
+        DemoCard(
           title: t('sosFeature'),
           subtitle: t('alwaysVisible'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Recommendation(text: t('sosBody')),
+              Recommendation(text: t('sosBody')),
               const SizedBox(height: 15),
               FilledButton(
                 onPressed: _showSosDialog,
@@ -1357,25 +1389,27 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
         ),
         const SizedBox(height: 18),
         _twoColumn(
-          _DemoCard(
+          DemoCard(
             title: t('whoNotified'),
             child: Column(
               children: [
-                _FieldRow(label: t('contactOne'), value: t('motherAmina')),
-                _FieldRow(label: t('contactTwo'), value: t('friendZara')),
-                _FieldRow(label: t('messageSent'), value: t('locationWarning')),
+                FieldRow(label: t('contactOne'), value: t('motherAmina')),
+                FieldRow(label: t('contactTwo'), value: t('friendZara')),
+                FieldRow(label: t('messageSent'), value: t('locationWarning')),
                 const SizedBox(height: 10),
                 Text(t('manageContacts'), style: _smallNoteStyle()),
               ],
             ),
           ),
-          _DemoCard(
+          DemoCard(
             title: t('feelUnsafe'),
             child: Column(
               children: [
-                _FieldRow(label: t('nearestPolice'), value: t('shownAutomatically')),
-                _FieldRow(label: t('nearestFia'), value: t('shownAutomatically')),
-                _FieldRow(label: t('busySpace'), value: t('shownAutomatically')),
+                FieldRow(
+                    label: t('nearestPolice'), value: t('shownAutomatically')),
+                FieldRow(
+                    label: t('nearestFia'), value: t('shownAutomatically')),
+                FieldRow(label: t('busySpace'), value: t('shownAutomatically')),
                 const SizedBox(height: 10),
                 Text(t('moveSafe'), style: _smallNoteStyle()),
               ],
@@ -1383,7 +1417,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        _Disclaimer(text: t('emergencyDisclaimer')),
+        Disclaimer(text: t('emergencyDisclaimer')),
       ],
     );
   }
@@ -1417,7 +1451,7 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
     return Column(
       children: [
         for (int index = 0; index < items.length; index++)
-          _FieldRow(
+          FieldRow(
             label: t(items[index].$1),
             value: t(items[index].$2),
             last: index == items.length - 1,
@@ -1429,15 +1463,14 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
   Widget _keyValueList(List<(String, String)> items) {
     return Column(
       children: [
-        for (final item in items)
-          _FieldRow(label: item.$1, value: item.$2),
+        for (final item in items) FieldRow(label: item.$1, value: item.$2),
       ],
     );
   }
 
   Widget _stepNavigation() {
     final first = _activeStep == 0;
-    final last = _activeStep == DemoCase.steps.length - 1;
+    final last = _activeStep == DemoCase.stepCount - 1;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 500;
@@ -1486,10 +1519,11 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: AppTheme.brick,
-            border: Border.all(color: AppTheme.brick.withOpacity(.42), width: 5),
+            border: Border.all(
+                color: AppTheme.brick.withValues(alpha: .42), width: 5),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.brick.withOpacity(.28),
+                color: AppTheme.brick.withValues(alpha: .28),
                 blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
@@ -1520,1130 +1554,12 @@ class _CaseCompanionScreenState extends State<CaseCompanionScreen> {
       textDirection: _isUrdu ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         body: SafeArea(
-          child: !_isLoggedIn
-              ? (_activeStep == -1 ? _loginScreen() : _noticeScreen())
-              : _appScreen(),
+          child: switch (_gate) {
+            _Gate.notice => _noticeScreen(),
+            _Gate.login => _loginScreen(),
+            _Gate.app => _appScreen(),
+          },
         ),
-      ),
-    );
-  }
-}
-
-class _LanguageChoice extends StatelessWidget {
-  const _LanguageChoice({
-    required this.label,
-    required this.selected,
-    required this.onDark,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool onDark;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.dunes : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected
-                ? AppTheme.bark
-                : onDark
-                    ? const Color(0xFFB9C29A)
-                    : AppTheme.inkSoft,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LoginTab extends StatelessWidget {
-  const _LoginTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: AppTheme.bark.withOpacity(.08),
-                      blurRadius: 8,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: selected ? AppTheme.leather : AppTheme.inkSoft,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NoticeItem extends StatelessWidget {
-  const _NoticeItem({
-    required this.iconText,
-    required this.title,
-    required this.body,
-  });
-
-  final String iconText;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppTheme.sage,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Text(iconText, style: const TextStyle(fontSize: 14)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppTheme.bark,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                body,
-                style: const TextStyle(
-                  color: AppTheme.inkSoft,
-                  fontSize: 12.5,
-                  height: 1.6,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DemoCard extends StatelessWidget {
-  const _DemoCard({required this.child, this.title, this.subtitle});
-
-  final String? title;
-  final String? subtitle;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-      decoration: BoxDecoration(
-        color: AppTheme.paper,
-        border: const BorderDirectional(
-          start: BorderSide(color: AppTheme.olive, width: 3),
-          top: BorderSide(color: AppTheme.line),
-          right: BorderSide(color: AppTheme.line),
-          bottom: BorderSide(color: AppTheme.line),
-        ),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.bark.withOpacity(.06),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null) ...[
-            Text(
-              title!,
-              style: const TextStyle(
-                color: AppTheme.bark,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 15),
-                child: Text(
-                  subtitle!,
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-            ] else
-              const SizedBox(height: 12),
-          ],
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _FieldRow extends StatelessWidget {
-  const _FieldRow({
-    required this.label,
-    required this.value,
-    this.last = false,
-  });
-
-  final String label;
-  final String value;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: AppTheme.line)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.inkSoft,
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: AppTheme.bark,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProcessingRow extends StatelessWidget {
-  const _ProcessingRow({
-    required this.isDone,
-    required this.title,
-    required this.detail,
-    required this.status,
-  });
-
-  final bool isDone;
-  final String title;
-  final String detail;
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isDone ? AppTheme.olive : AppTheme.sage,
-            ),
-            child: Icon(
-              isDone ? Icons.check : Icons.more_horiz,
-              size: 16,
-              color: isDone ? Colors.white : AppTheme.oliveDeep,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppTheme.bark,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  detail,
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            status,
-            style: const TextStyle(color: AppTheme.inkSoft, fontSize: 11),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ElaFindingRow extends StatelessWidget {
-  const _ElaFindingRow({required this.finding, required this.copy});
-
-  final ElaFinding finding;
-  final AppCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = finding.ratio == null
-        ? copy.call('ratioNotProvided')
-        : '${finding.ratio!.toStringAsFixed(2)}×';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.image_outlined, color: AppTheme.olive, size: 19),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  finding.filename,
-                  style: const TextStyle(
-                    color: AppTheme.bark,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              _Pill(text: finding.format),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              _Metric(label: copy.call('meanError'), value: '${finding.meanError}'),
-              _Metric(label: copy.call('p99Error'), value: '${finding.p99Error}'),
-              _Metric(label: 'Max', value: '${finding.maxError}'),
-              _Metric(label: copy.call('editRatio'), value: ratio),
-              _Metric(
-                label: 'Size · Q · block',
-                value:
-                    '${finding.width}×${finding.height} · ${finding.quality} · ${finding.blockSize}',
-              ),
-            ],
-          ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              copy.call('brightestBlocks'),
-              style: const TextStyle(
-                color: AppTheme.oliveDeep,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  finding.brightestBlocks
-                      .map((block) =>
-                          '(${block.x}, ${block.y}) · ${block.meanError}')
-                      .join('     '),
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 18, color: AppTheme.line),
-        ],
-      ),
-    );
-  }
-}
-
-class _ElaEditCheckRow extends StatelessWidget {
-  const _ElaEditCheckRow({required this.check, required this.copy});
-
-  final ElaEditCheck check;
-  final AppCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            check.filename,
-            style: const TextStyle(
-              color: AppTheme.bark,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              _Metric(
-                label: copy.call('changedRegion'),
-                value: '${check.editedMessageError}',
-              ),
-              _Metric(
-                label: copy.call('otherAverage'),
-                value: '${check.otherMessagesAverageError}',
-              ),
-              _Metric(
-                label: copy.call('otherMaximum'),
-                value: '${check.otherMessagesMaxError}',
-              ),
-              _Metric(
-                label: copy.call('editRatio'),
-                value: '${check.ratio.toStringAsFixed(2)}×',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$label: ',
-            style: const TextStyle(color: AppTheme.inkSoft, fontSize: 11),
-          ),
-          TextSpan(
-            text: value,
-            style: const TextStyle(
-              color: AppTheme.bark,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppTheme.sage,
-        border: Border.all(color: const Color(0xFFCFDBB8)),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: AppTheme.oliveDeep,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-class _Recommendation extends StatelessWidget {
-  const _Recommendation({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppTheme.sage2,
-        borderRadius: BorderRadius.circular(10),
-        border: const BorderDirectional(
-          start: BorderSide(color: AppTheme.olive, width: 3),
-        ),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: AppTheme.bark,
-          fontSize: 12.5,
-          height: 1.7,
-        ),
-      ),
-    );
-  }
-}
-
-class _Disclaimer extends StatelessWidget {
-  const _Disclaimer({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.sage2,
-        border: Border.all(color: const Color(0xFFD9E2C6)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.info_outline, color: AppTheme.oliveDeep, size: 17),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: AppTheme.inkSoft,
-                fontSize: 12,
-                height: 1.55,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PatternBar extends StatelessWidget {
-  const _PatternBar({required this.label, required this.value});
-
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 145,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.bark,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: value / 100,
-                minHeight: 8,
-                backgroundColor: AppTheme.sage,
-                valueColor: const AlwaysStoppedAnimation(AppTheme.olive),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 38,
-            child: Text(
-              '$value%',
-              textAlign: TextAlign.end,
-              style: const TextStyle(color: AppTheme.inkSoft, fontSize: 12.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SeverityRow extends StatelessWidget {
-  const _SeverityRow(this.label, this.color);
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 70,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.inkSoft,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: LinearProgressIndicator(
-                value: 1,
-                minHeight: 14,
-                backgroundColor: AppTheme.sage,
-                valueColor: AlwaysStoppedAnimation(color),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TimelineEvent extends StatelessWidget {
-  const _TimelineEvent({
-    required this.date,
-    required this.title,
-    required this.detail,
-    required this.isCritical,
-    required this.isLast,
-  });
-
-  final String date;
-  final String title;
-  final String detail;
-  final bool isCritical;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    final dotColor = isCritical ? AppTheme.brick : AppTheme.chestnut;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 24,
-            child: Column(
-              children: [
-                Container(
-                  width: 13,
-                  height: 13,
-                  margin: const EdgeInsets.only(top: 4),
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: [BoxShadow(color: dotColor, spreadRadius: .5)],
-                  ),
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 1.5,
-                      color: AppTheme.line,
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 23),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    date,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(
-                      color: AppTheme.inkSoft,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: AppTheme.bark,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    detail,
-                    style: const TextStyle(
-                      color: AppTheme.inkSoft,
-                      fontSize: 12.5,
-                      height: 1.6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VaultEntry extends StatelessWidget {
-  const _VaultEntry({
-    required this.filename,
-    required this.subtitle,
-    required this.icon,
-    required this.label,
-    required this.expanded,
-    required this.onTap,
-    required this.copy,
-  });
-
-  final String filename;
-  final String subtitle;
-  final IconData icon;
-  final String label;
-  final bool expanded;
-  final VoidCallback onTap;
-  final AppCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: AppTheme.sage,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: AppTheme.oliveDeep),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    filename,
-                    style: const TextStyle(
-                      color: AppTheme.bark,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: AppTheme.inkSoft,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    copy.call('demoPreview'),
-                    style: const TextStyle(
-                      color: AppTheme.oliveDeep,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: .4,
-                    ),
-                  ),
-                  if (expanded) ...[
-                    const Divider(height: 16, color: AppTheme.line),
-                    if (label == 'WhatsApp')
-                      for (final message in [
-                        'Why are you ignoring my texts?',
-                        'I know where you work. Be careful.',
-                        'Please stop messaging me.',
-                        'This is not over.',
-                      ])
-                        _ChatBubble(text: message)
-                    else if (label == 'Instagram')
-                      for (final message in [
-                        'Everyone should see what kind of person you really are.',
-                        'Your home address is not hard to find.',
-                        'Nowhere to hide now.',
-                      ])
-                        _ChatBubble(text: message)
-                    else
-                      _ChatBubble(
-                        text:
-                            'I started keeping a record after the first message so I could remember what happened.',
-                      ),
-                    const SizedBox(height: 6),
-                    Text(
-                      copy.call('unchanged'),
-                      style: const TextStyle(
-                        color: AppTheme.inkSoft,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              color: AppTheme.oliveDeep,
-              size: 20,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReportSection extends StatelessWidget {
-  const _ReportSection({required this.title, required this.body});
-
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: AppTheme.bark,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        Text(
-          body,
-          style: const TextStyle(
-            color: AppTheme.inkSoft,
-            fontSize: 12.5,
-            height: 1.7,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({required this.text, this.isUser = false});
-
-  final String text;
-  final bool isUser;
-
-  @override
-  Widget build(BuildContext context) {
-    final bubble = Container(
-      constraints: const BoxConstraints(maxWidth: 520),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-      decoration: BoxDecoration(
-        color: isUser ? AppTheme.leather : AppTheme.sage2,
-        borderRadius: BorderRadiusDirectional.only(
-          topStart: const Radius.circular(14),
-          topEnd: const Radius.circular(14),
-          bottomStart: Radius.circular(isUser ? 14 : 4),
-          bottomEnd: Radius.circular(isUser ? 4 : 14),
-        ),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: isUser ? const Color(0xFFF8F1E1) : AppTheme.bark,
-          fontSize: 12.5,
-          height: 1.6,
-        ),
-      ),
-    );
-    return Align(
-      alignment: isUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-      child: bubble,
-    );
-  }
-}
-
-class _SosDialog extends StatefulWidget {
-  const _SosDialog({required this.copy});
-
-  final AppCopy copy;
-
-  @override
-  State<_SosDialog> createState() => _SosDialogState();
-}
-
-class _SosDialogState extends State<_SosDialog> {
-  bool _showPlaces = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 1000), () {
-      if (mounted) setState(() => _showPlaces = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  String t(String key) => widget.copy.call(key);
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.sage,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.favorite_border,
-                    color: AppTheme.oliveDeep,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  t(_showPlaces ? 'sharedStatus' : 'sendingLocation'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppTheme.bark,
-                    fontFamily: 'Georgia',
-                    fontSize: 19,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  t('alertingContacts'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 13,
-                    height: 1.6,
-                  ),
-                ),
-                if (_showPlaces) ...[
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      t('nearbyPlaces'),
-                      style: const TextStyle(
-                        color: AppTheme.bark,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  _SafePlace(t('fiaCentre'), t('aabpara'), '0.8 km'),
-                  _SafePlace(t('policeStation'), t('open24h'), '1.1 km'),
-                  _SafePlace(t('shifaHospital'), t('emergencyWard'), '2.4 km'),
-                  _SafePlace(t('centaurus'), t('publicPlace'), '1.6 km'),
-                ] else ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(
-                    color: AppTheme.olive,
-                    backgroundColor: AppTheme.sage,
-                  ),
-                ],
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(t('close')),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  t('sosDisclaimer'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 11,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SafePlace extends StatelessWidget {
-  const _SafePlace(this.name, this.detail, this.distance);
-
-  final String name;
-  final String detail;
-  final String distance;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppTheme.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: AppTheme.bark,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  detail,
-                  style: const TextStyle(
-                    color: AppTheme.inkSoft,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            distance,
-            textDirection: TextDirection.ltr,
-            style: const TextStyle(
-              color: AppTheme.oliveDeep,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }

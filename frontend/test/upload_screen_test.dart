@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeApiService extends ApiService {
-  _FakeApiService()
-      : super(baseUrl: 'http://localhost');
+  _FakeApiService() : super(baseUrl: 'http://localhost');
 
   @override
   Future<UploadResult> uploadEvidence(
