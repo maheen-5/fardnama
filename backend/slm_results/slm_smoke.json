@@ -1,0 +1,23 @@
+{
+  "status": "ok",
+  "model": "phi4-mini:3.8b-q4_K_M",
+  "threads": 2,
+  "role": "smoke_check",
+  "role_version": "smoke-1",
+  "sections": {
+    "SUMMARY": "The evidence shows a screenshot with a message instructing someone to call a phone number, which is labeled as \"HACKED.\"",
+    "MISSING INFORMATION": "- The context of the screenshot.\n- The identity of the person sending the message.\n- The intended recipient of the message.\n- The content of the message before the word \"HACKED.\"\n- The platform or application where the screenshot was taken."
+  },
+  "timing": {
+    "text": "SUMMARY:\nThe evidence shows a screenshot with a message instructing someone to call a phone number, which is labeled as \"HACKED.\"\n\nMISSING INFORMATION:\n- The context of the screenshot.\n- The identity of the person sending the message.\n- The intended recipient of the message.\n- The content of the message before the word \"HACKED.\"\n- The platform or application where the screenshot was taken.",
+    "model": "phi4-mini:3.8b-q4_K_M",
+    "prompt_tokens": 145,
+    "output_tokens": 83,
+    "load_seconds": 13.347,
+    "prompt_seconds": 12.292,
+    "output_seconds": 20.643,
+    "total_seconds": 46.319,
+    "done_reason": "stop"
+  },
+  "raw_on_error": null
+}
