@@ -9,7 +9,7 @@ The two training reports give each model's scores. This script answers what they
   3. The most common mistakes of each model (true label -> predicted label).
   4. Examples: rows the transformer fixes, rows it breaks, and false Threat alarms made by both models.
 
-Usage (from fardnama-data/, on a laptop CPU; needs torch + transformers, about 5-15 minutes for 14,556 rows):
+Usage (from fardnama-data/, on a laptop CPU; needs torch + transformers, about 20-40 minutes for 14,556 rows):
   python transformer/compare_models.py
   python transformer/compare_models.py --limit 500          # quick check
 Defaults: models/svm_v3_all.joblib, models/xlmr_v3_all/, data/processed/v3/test.csv.
@@ -35,13 +35,13 @@ sys.path.insert(0, str(ROOT / "baseline"))
 sys.path.insert(0, str(ROOT / "transformer"))
 from train_svm import read  # noqa: E402
 
-# Common words of each language, enough to tell a code-mixed line from a plain one. Short ambiguous words
-# ("to", "me", "is" can be Roman Urdu too) are left out of both lists on purpose.
+# Common words of each language, enough to tell a code-mixed line from a plain one. Words that are common in BOTH
+# languages ("to", "me", "is", "main", "ho", "ye", "wo") are left out of both lists on purpose.
 ROMAN_URDU_WORDS = {
-    "hai", "hain", "ho", "hun", "hoon", "ka", "ki", "ke", "ko", "se", "ne", "mein", "main", "tum", "tu", "tujhe",
-    "tumhe", "aap", "ap", "yeh", "ye", "woh", "wo", "nahi", "nahin", "kya", "kyun", "aur", "bhi", "hum", "mera",
-    "meri", "tera", "teri", "tumhara", "phir", "wala", "wali", "raha", "rahe", "rahi", "dunga", "denge", "karo",
-    "kar", "kr", "bhai", "yar", "yaar", "abhi", "sab", "kuch", "bohat", "bahut",
+    "hai", "hain", "hoon", "ka", "ki", "ke", "ko", "se", "ne", "mein", "tum", "tujhe", "tumhe", "aap", "yeh",
+    "woh", "nahi", "nahin", "kya", "kyun", "aur", "bhi", "hum", "mera", "meri", "tera", "teri", "tumhara", "phir",
+    "wala", "wali", "raha", "rahe", "rahi", "dunga", "denge", "karo", "kar", "kr", "bhai", "yar", "yaar", "abhi",
+    "sab", "kuch", "bohat", "bahut",
 }
 ENGLISH_WORDS = {
     "the", "and", "you", "your", "are", "was", "will", "this", "that", "with", "not", "what", "why", "for",
@@ -139,7 +139,8 @@ def to_markdown(r: dict) -> str:
           "| Both right | Only SVM right | Only XLM-R right | Both wrong |", "|---|---|---|---|",
           f"| {a['both_right']:,} | {a['only_svm_right']:,} | {a['only_xlmr_right']:,} | {a['both_wrong']:,} |", "",
           f"Exact McNemar test on the rows where only one model is right: p = {a['mcnemar_p']}, so the difference "
-          f"is {verdict(a['mcnemar_p'])}.", "",
+          f"is {verdict(a['mcnemar_p'])}. The test counts right and wrong rows, so it is dominated by Neutral "
+          f"(about 80% of the rows); the per-label table below shows where the models really differ.", "",
           "## By language", "",
           "| Language | Rows | SVM macro-F1 | XLM-R macro-F1 | Only SVM right | Only XLM-R right | McNemar p |",
           "|---|---|---|---|---|---|---|"]
@@ -147,10 +148,12 @@ def to_markdown(r: dict) -> str:
         ag = g["agreement"]
         md.append(f"| {lang} | {ag['rows']:,} | {g['svm']['macro_f1']} | {g['xlmr']['macro_f1']} | "
                   f"{ag['only_svm_right']:,} | {ag['only_xlmr_right']:,} | {ag['mcnemar_p']} |")
-    md += ["", "## By true label", "", "| Label | Rows | Only SVM right | Only XLM-R right | Both wrong |",
-           "|---|---|---|---|---|"]
-    md += [f"| {lab} | {g['rows']:,} | {g['only_svm_right']:,} | {g['only_xlmr_right']:,} | {g['both_wrong']:,} |"
-           for lab, g in r["by_label"].items()]
+    md += ["", "## By true label", "",
+           "Rows of one true label: \"only XLM-R right\" above \"only SVM right\" means XLM-R finds more of that "
+           "label; for Neutral it means fewer false alarms.", "",
+           "| Label | Rows | Only SVM right | Only XLM-R right | Both wrong | McNemar p |", "|---|---|---|---|---|---|"]
+    md += [f"| {lab} | {g['rows']:,} | {g['only_svm_right']:,} | {g['only_xlmr_right']:,} | {g['both_wrong']:,} | "
+           f"{g['mcnemar_p']} |" for lab, g in r["by_label"].items()]
     c = r["code_mixed"]
     md += ["", "## Code-mixed Roman Urdu / English", "", f"Definition: {c['definition']}.", ""]
     if c["rows"]:
@@ -179,28 +182,14 @@ def to_markdown(r: dict) -> str:
     return "\n".join(md)
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--svm", type=Path, default=ROOT / "models" / "svm_v3_all.joblib")
-    ap.add_argument("--xlmr", type=Path, default=ROOT / "models" / "xlmr_v3_all")
-    ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed" / "v3")
-    ap.add_argument("--out", type=Path, default=ROOT / "results" / "compare_svm_xlmr_v3_all")
-    ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--examples", type=int, default=8)
-    ap.add_argument("--seed", type=int, default=42)
-    args = ap.parse_args(argv)
-
+def run_models(args, test: pd.DataFrame):
+    """SVM and XLM-R labels for every test row (XLM-R on CPU, in blocks so progress is visible)."""
     import joblib
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     from train_svm import predict_with_confidence as svm_predict
     from train_transformer import META_FILE
     from train_transformer import predict_with_confidence as xlmr_predict
-
-    test = read(args.data_dir / "test.csv")
-    if args.limit and len(test) > args.limit:
-        test = test.sample(n=args.limit, random_state=args.seed).reset_index(drop=True)
-    print(f"{len(test):,} test rows")
 
     t0 = time.time()
     svm_pred = svm_predict(joblib.load(args.svm), test["text"])[0]
@@ -210,8 +199,51 @@ def main(argv=None):
     tokenizer = AutoTokenizer.from_pretrained(args.xlmr)
     model = AutoModelForSequenceClassification.from_pretrained(args.xlmr).eval()
     t0 = time.time()
-    xlmr_pred = xlmr_predict(model, tokenizer, meta, test["text"], device=torch.device("cpu"), batch_size=32)[0]
+    texts, parts, block = test["text"].tolist(), [], 1000
+    for start in range(0, len(texts), block):
+        parts.append(xlmr_predict(model, tokenizer, meta, texts[start:start + block],
+                                  device=torch.device("cpu"), batch_size=32)[0])
+        done = min(start + block, len(texts))
+        minutes = (time.time() - t0) / 60
+        print(f"  XLM-R {done:,}/{len(texts):,} rows, {minutes:.1f} min"
+              + (f", about {minutes / done * (len(texts) - done):.0f} min left" if done < len(texts) else ""),
+              flush=True)
     print(f"XLM-R done in {(time.time() - t0) / 60:.1f} min")
+    return svm_pred, np.concatenate(parts), meta
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--svm", type=Path, default=ROOT / "models" / "svm_v3_all.joblib")
+    ap.add_argument("--xlmr", type=Path, default=ROOT / "models" / "xlmr_v3_all")
+    ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed" / "v3")
+    ap.add_argument("--out", type=Path, default=ROOT / "results" / "compare_svm_xlmr_v3_all")
+    ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--examples", type=int, default=8)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--predictions", type=Path, default=ROOT / "data" / "predictions" / "svm_xlmr_v3_all_test.csv",
+                    help="per-row predictions are saved here (data/ is gitignored)")
+    ap.add_argument("--reuse", action="store_true", help="read --predictions instead of running the models again")
+    args = ap.parse_args(argv)
+
+    test = read(args.data_dir / "test.csv")
+    if args.limit and len(test) > args.limit:
+        test = test.sample(n=args.limit, random_state=args.seed).reset_index(drop=True)
+    print(f"{len(test):,} test rows")
+    pred_file = args.predictions.with_name(args.predictions.stem + ("_limit" if args.limit else "") + ".csv")
+
+    if args.reuse:
+        saved = read(pred_file)
+        if saved["text"].tolist() != test["text"].tolist():
+            raise SystemExit(f"{pred_file} does not match the test rows; run once without --reuse")
+        svm_pred, xlmr_pred = saved["svm"].to_numpy(), saved["xlmr"].to_numpy()
+        meta = json.loads((args.xlmr / "fardnama_meta.json").read_text(encoding="utf-8"))
+        print(f"reusing predictions from {pred_file}")
+    else:
+        svm_pred, xlmr_pred, meta = run_models(args, test)
+        pred_file.parent.mkdir(parents=True, exist_ok=True)
+        test.assign(svm=svm_pred, xlmr=xlmr_pred).to_csv(pred_file, index=False, encoding="utf-8")
+        print(f"predictions saved to {pred_file} (rerun the analysis with --reuse)")
 
     result = compare(test, svm_pred, xlmr_pred, meta["labels"], args.examples, args.seed)
     result.update({"dataset": meta.get("dataset", "v3"), "config": meta.get("config", "all"),

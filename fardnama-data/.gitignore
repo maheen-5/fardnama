@@ -3,6 +3,7 @@ data/raw/
 data/interim/
 data/processed/
 data/kaggle/
+data/predictions/
 models/
 
 # Python

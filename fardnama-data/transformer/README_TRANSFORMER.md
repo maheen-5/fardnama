@@ -48,7 +48,7 @@ script turn logits into labels and confidence the same way.
 
 ## Row-by-row comparison with the SVM
 
-`compare_models.py` runs the SVM and the downloaded XLM-R model on the same test rows (on CPU, about 5–15 minutes)
+`compare_models.py` runs the SVM and the downloaded XLM-R model on the same test rows (on CPU, about 20–40 minutes)
 and writes `results/compare_svm_xlmr_v3_all.md`: agreement (both right / only one right / both wrong) with an exact
 McNemar test, scores per language and per label, scores on code-mixed Roman Urdu/English rows, the most common
 mistakes, and example rows. Needs `models/svm_v3_all.joblib` and `models/xlmr_v3_all/`.
@@ -58,7 +58,10 @@ py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 py -m pip install transformers
 py transformer/compare_models.py --limit 500   # quick check
 py transformer/compare_models.py
+py transformer/compare_models.py --reuse      # analysis again from the saved predictions (seconds)
 ```
+
+Per-row predictions are saved to `data/predictions/` (gitignored: it holds test-set text).
 
 ## Tests
 

@@ -203,6 +203,7 @@ def test_code_mixed_needs_both_languages():
     assert is_code_mixed("bhai you are the best yaar")
     assert not is_code_mixed("tum bohat bure ho")
     assert not is_code_mixed("you are the worst")
+    assert not is_code_mixed("see the main page, some ho said ye")  # words common in both languages don't count
 
 
 def test_agreement_counts_and_mcnemar():
@@ -256,8 +257,14 @@ def test_compare_main_end_to_end_with_tiny_models(tmp_path):
     data_dir.mkdir()
     df.to_csv(data_dir / "test.csv", index=False)
     out = tmp_path / "results" / "cmp"
-    main(["--svm", str(svm_path), "--xlmr", str(xlmr_dir), "--data-dir", str(data_dir), "--out", str(out)])
+    preds = tmp_path / "pred" / "p.csv"
+    common = ["--svm", str(svm_path), "--xlmr", str(xlmr_dir), "--data-dir", str(data_dir), "--out", str(out),
+              "--predictions", str(preds)]
+    main(common)
     r = json.loads((tmp_path / "results" / "cmp.json").read_text())
     assert r["rows"] == 48 and sum(r["overall"]["agreement"][k] for k in
                                    ("both_right", "only_svm_right", "only_xlmr_right", "both_wrong")) == 48
-    assert (tmp_path / "results" / "cmp.md").exists()
+    assert (tmp_path / "results" / "cmp.md").exists() and preds.exists()
+    (tmp_path / "results" / "cmp.json").unlink()
+    main(common + ["--reuse"])  # the analysis again from the saved predictions, without the models
+    assert json.loads((tmp_path / "results" / "cmp.json").read_text())["overall"] == r["overall"]
