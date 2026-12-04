@@ -1,0 +1,3 @@
+original_label,meaning,target_label,note
+1,Threatening,Threat,"authors' label; mostly political group threats, some loose (50-row review pending)"
+0,Non-threatening,Neutral,"news, opinion and religious tweets; not checked for other abuse"

@@ -1,0 +1,166 @@
+"""Checks for the v3 additions: split policies, frozen splits and the Source 11 loader.
+All on small made-up data (no real dataset needed). Run from the project root:  pytest"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harmonize"))
+
+import pandas as pd  # noqa: E402
+import pytest  # noqa: E402
+
+import merge_split  # noqa: E402
+from common import load_mapping, load_taxonomy  # noqa: E402
+from load_s11 import is_broken, is_untranslated, jigsaw_label  # noqa: E402
+from merge_split import POLICIES, assign_splits, load_frozen_splits  # noqa: E402
+
+TAX = load_taxonomy()
+
+
+def tax_with(policies: dict) -> dict:
+    """The real split config, with made-up sources that use the given split policies."""
+    return {"baseline": TAX["baseline"],
+            "sources": [{"id": sid, "split_policy": pol} for sid, pol in policies.items()]}
+
+
+def pool(rows):
+    return pd.DataFrame(rows, columns=["text", "label", "source", "language", "raw_file"])
+
+
+def many(source, raw_file, n, label="Threat", language="urdu_script"):
+    return [[f"{source}-{raw_file}-{i}", label, source, language, raw_file] for i in range(n)]
+
+
+# ---- taxonomy ----------------------------------------------------------------------------
+
+def test_every_source_has_a_known_split_policy():
+    for source in TAX["sources"]:
+        assert source.get("split_policy", "stratified") in POLICIES, source["id"]
+
+
+def test_synthetic_source_is_never_tested_on():
+    s11 = next(s for s in TAX["sources"] if s["id"] == "s11_roman_translit")
+    assert s11.get("synthetic") is True
+    assert s11["split_policy"] == "train_only"
+
+
+def test_v3_freezes_the_v2_split():
+    assert TAX["version"] == 3
+    assert TAX["baseline"]["split"]["freeze_from"] == "v2"
+
+
+def test_s11_mapping_turns_jigsaw_flags_into_fardnama_labels():
+    mapping = load_mapping("s11_roman_translit", TAX)
+    assert mapping["amjad_1"] == "Threat" and mapping["amjad_0"] == "Neutral"
+    assert mapping["jigsaw_threat"] == "Threat"
+    assert mapping["jigsaw_identity_hate"] == "Hate_speech"
+    assert mapping["jigsaw_insult"] == "Harassment"
+    assert mapping["jigsaw_toxic_only"] == "AMBIGUOUS"
+    assert mapping["jigsaw_clean"] == "Neutral"
+
+
+# ---- split policies ----------------------------------------------------------------------
+
+def test_train_only_and_test_only_policies():
+    df = pool(many("synth", "x.csv", 20) + many("real", "y.csv", 20))
+    split = assign_splits(df, tax_with({"synth": "train_only", "real": "test_only"}), {})
+    assert set(split[df.source == "synth"]) == {"train"}
+    assert set(split[df.source == "real"]) == {"test"}
+
+
+def test_published_train_file_stays_in_train_and_test_file_never_does():
+    df = pool(many("pub", "train.csv", 30) + many("pub", "test.csv", 21)
+              + many("pub", "test.csv", 1, label="Neutral"))  # a 1-row stratum
+    split = assign_splits(df, tax_with({"pub": "published"}), {})
+    assert set(split[df.raw_file == "train.csv"]) == {"train"}
+    held = split[df.raw_file == "test.csv"]
+    assert "train" not in set(held)
+    assert set(held) == {"val", "test"}
+
+
+def test_frozen_text_keeps_its_old_split_whatever_the_policy():
+    df = pool(many("synth", "x.csv", 5))
+    frozen = {df.text[0]: "test", df.text[1]: "val"}
+    split = assign_splits(df, tax_with({"synth": "train_only"}), frozen)
+    assert split[0] == "test" and split[1] == "val"
+    assert set(split[2:]) == {"train"}
+
+
+def test_without_a_frozen_split_the_default_policy_is_the_stratified_split():
+    df = pool(many("old", "a.csv", 100) + many("old", "a.csv", 100, label="Neutral"))
+    split = assign_splits(df, tax_with({"old": "stratified"}), {})
+    assert set(split) == {"train", "val", "test"}
+    assert (split == "train").sum() > (split == "test").sum()
+
+
+def test_split_assignment_is_deterministic():
+    df = pool(many("pub", "test.csv", 40) + many("s", "a.csv", 60, label="Neutral"))
+    tax = tax_with({"pub": "published", "s": "stratified"})
+    assert assign_splits(df, tax, {}).tolist() == assign_splits(df, tax, {}).tolist()
+
+
+def test_unknown_policy_is_rejected():
+    df = pool(many("s", "a.csv", 3))
+    with pytest.raises(ValueError, match="split_policy"):
+        assign_splits(df, tax_with({"s": "random"}), {})
+
+
+def test_missing_frozen_version_is_a_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(merge_split, "ROOT", tmp_path)
+    with pytest.raises(FileNotFoundError, match="freeze_from"):
+        load_frozen_splits("v2")
+    assert load_frozen_splits(None) == {}
+
+
+def test_frozen_splits_are_read_from_the_processed_folder(tmp_path, monkeypatch):
+    folder = tmp_path / "data" / "processed" / "v2"
+    folder.mkdir(parents=True)
+    for name in ("train", "val", "test"):
+        rows = pd.DataFrame({"text": [f"{name} row"], "label": ["Neutral"]})
+        rows.to_csv(folder / f"{name}.csv", index=False)
+    monkeypatch.setattr(merge_split, "ROOT", tmp_path)
+    assert load_frozen_splits("v2") == {"train row": "train", "val row": "val", "test row": "test"}
+
+
+# ---- Source 11 loader --------------------------------------------------------------------
+
+@pytest.mark.parametrize("meta, expected", [
+    ("src_row=1;flags=toxic|threat|insult", "jigsaw_threat"),
+    ("src_row=2;flags=toxic|identity_hate|insult", "jigsaw_identity_hate"),
+    ("src_row=3;flags=toxic|insult", "jigsaw_insult"),
+    ("src_row=4;flags=toxic|obscene", "jigsaw_toxic_only"),
+    ("src_row=5;flags=", "jigsaw_clean"),
+    ("", "jigsaw_clean"),
+])
+def test_jigsaw_label_uses_the_flag_priority(meta, expected):
+    assert jigsaw_label(meta) == expected
+
+
+def test_broken_rows_are_detected():
+    assert is_broken("amjad_0012, amjad_0013, amjad_0014")
+    assert is_broken("  ok ")
+    assert not is_broken("main tujhe dekh lunga")
+
+
+def test_untranslated_rows_are_detected():
+    assert is_untranslated("you are the worst and this is not ok")
+    assert not is_untranslated("tum sab se bure ho aur ye theek nahi")
+
+
+# ---- report notes ------------------------------------------------------------------------
+
+def test_report_notes_follow_the_test_set():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "baseline"))
+    from train_svm import report_notes
+
+    def lang(**support):
+        return {"per_class": {c: {"support": n} for c, n in support.items()}}
+    r = {"labels": ["Threat", "Hate_speech", "Neutral"],
+         "test_report": {"Threat": {"support": 9}, "Hate_speech": {"support": 149}, "Neutral": {"support": 900}},
+         "by_language": {"english": lang(Threat=4, Neutral=500),
+                         "roman_urdu": lang(Hate_speech=149, Neutral=200),
+                         "urdu_script": lang(Threat=5, Neutral=200)}}
+    notes = "\n".join(report_notes(r))
+    assert "Threat has only 9 test rows" in notes
+    assert "Hate_speech test rows are all roman_urdu" in notes
+    assert "No roman_urdu test rows for Threat" in notes
+    assert "Neutral" not in notes

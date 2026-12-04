@@ -32,7 +32,8 @@ It runs two configurations by default (the taxonomy asks for both):
 Usage (from the project root):
   python baseline/train_svm.py                 # both configurations
   python baseline/train_svm.py --configs all   # only one
-  python baseline/train_svm.py --compare v1    # earlier model to compare against (default v1)
+  python baseline/train_svm.py --compare v2    # earlier model to compare against
+                                               # (default: the version before this one)
 Outputs:
   models/svm_v1_<config>.joblib
   results/svm_v1_<config>.md   and   results/svm_v1_<config>.json
@@ -352,21 +353,44 @@ def to_markdown(r: dict) -> str:
     md += [f"| {t['C']} | {t['val_macro_f1']} | {t['seconds']} |" for t in r["tuning"]]
     md += ["", "## Top features per class (what the model relies on)", ""]
     md += [f"- **{c}**: {', '.join(f'`{w}`' for w in ws)}" for c, ws in r["top_features"].items()]
-    md += ["", "## Notes for the report", "",
-           "- Threat has very few test rows, so its recall moves a lot with each prediction.",
-           "- Hate speech exists only in Roman Urdu and Threat only in Urdu script: check the by-language table "
-           "and the top features for a language shortcut instead of real meaning.", ""]
+    md += ["", "## Notes for the report", "", *report_notes(r), ""]
     return "\n".join(md)
+
+
+SMALL_CLASS = 50  # fewer test rows than this: the class score moves a lot with each prediction
+
+
+def report_notes(r: dict) -> list[str]:
+    """Notes written from the results themselves, so they stay true when the data changes."""
+    notes = []
+    for c in r["labels"]:
+        n = int(r["test_report"][c]["support"])
+        if n < SMALL_CLASS:
+            notes.append(f"- {c} has only {n} test rows, so its scores move a lot with each prediction.")
+    langs = list(r["by_language"])
+    for c in r["labels"]:
+        has = [lang for lang in langs
+               if int(r["by_language"][lang]["per_class"].get(c, {}).get("support", 0)) > 0]
+        missing = [lang for lang in langs if lang not in has]
+        if len(has) == 1 and missing:
+            notes.append(f"- {c} test rows are all {has[0]}, so it is not measured in {' / '.join(missing)}; "
+                         "check the top features for a language shortcut instead of real meaning.")
+        elif has and missing:
+            notes.append(f"- No {' / '.join(missing)} test rows for {c}: its score in "
+                         f"{'that language' if len(missing) == 1 else 'those languages'} is not measured.")
+    return notes or ["- Nothing unusual in the class or language coverage of the test set."]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--configs", nargs="+", default=list(CONFIGS), choices=list(CONFIGS))
-    ap.add_argument("--compare", default="v1",
+    ap.add_argument("--compare", default=None,
                     help="version of an earlier model in models/ to evaluate on the same rows ('' to skip)")
     args = ap.parse_args()
     tax = load_taxonomy()
     version = f"v{tax['version']}"
+    if args.compare is None:
+        args.compare = f"v{int(tax['version']) - 1}" if int(tax["version"]) > 1 else ""
     data_dir = ROOT / "data" / "processed" / version
     summary = {name: run_config(name, CONFIGS[name], data_dir, version, args.compare or None)["test_macro_f1"]
                for name in args.configs}

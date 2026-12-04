@@ -11,6 +11,10 @@ Steps
      added to train with `train_label` (Neutral); the rest stays held out as the false-alarm
      test. This runs AFTER step 5 and uses a separate random generator, so the train/val/test
      split of every other row is exactly the same as in v1.
+  6b.(v3) Split assignment for the pool: a text that was in the version named by
+     split.freeze_from keeps that split; new rows follow their source's split_policy
+     (train_only / test_only / published / stratified). Without freeze_from and with no
+     policies this is exactly the v1/v2 stratified split.
   7. Write data/processed/v<version>/ : train.csv, val.csv, test.csv, ambiguous.csv,
      hard_negatives.csv (held-out part), hard_negatives_train.csv (part added to train),
      stats.md, manifest.json.
@@ -87,6 +91,53 @@ def split_hard_negatives(hard: pd.DataFrame, fraction: float, seed: int) -> tupl
     return hard.loc[sorted(idx[:n_train])], hard.loc[sorted(idx[n_train:])]
 
 
+SPLITS = ("train", "val", "test")
+POLICIES = {"stratified", "train_only", "test_only", "published"}
+PUBLISHED_TRAIN_FILE = "train.csv"
+
+
+def load_frozen_splits(version: str | None) -> dict:
+    """text -> split for every row of data/processed/<version>/train|val|test.csv."""
+    if not version:
+        return {}
+    folder = ROOT / "data" / "processed" / version
+    if not all((folder / f"{name}.csv").exists() for name in SPLITS):
+        raise FileNotFoundError(f"split.freeze_from is {version}, but {folder} has no train/val/test. "
+                                f"Build {version} first or remove freeze_from.")
+    frozen = {}
+    for name in SPLITS:
+        for text in pd.read_csv(folder / f"{name}.csv", dtype=str, keep_default_na=False,
+                                usecols=["text"])["text"]:
+            frozen[text] = name
+    return frozen
+
+
+def assign_splits(pool: pd.DataFrame, tax: dict, frozen: dict) -> pd.Series:
+    """Split for every pool row: frozen text first, then the source's split_policy."""
+    cfg = tax["baseline"]["split"]
+    policy = {s["id"]: s.get("split_policy", "stratified") for s in tax["sources"]}
+    bad = {p for p in policy.values() if p not in POLICIES}
+    if bad:
+        raise ValueError(f"unknown split_policy {sorted(bad)}; use one of {sorted(POLICIES)}")
+    split = pool["text"].map(frozen).astype(object)  # object: an empty map gives float NaN
+    todo = split.isna()
+    pol = pool["source"].map(policy).fillna("stratified")
+    split[todo & (pol == "train_only")] = "train"
+    split[todo & (pol == "test_only")] = "test"
+    published = todo & (pol == "published")
+    split[published & pool["raw_file"].eq(PUBLISHED_TRAIN_FILE)] = "train"
+    held = published & ~pool["raw_file"].eq(PUBLISHED_TRAIN_FILE)
+    if held.any():
+        # A published test row never goes to train: a stratum too small to cut (1 row) goes to test.
+        cut = stratified_split(pool[held], cfg["stratify_on"],
+                               {"train": 0.0, "val": 0.5, "test": 0.5}, cfg["seed"])
+        split[held] = cut.replace("train", "test")
+    rest = split.isna()
+    if rest.any():
+        split[rest] = stratified_split(pool[rest], cfg["stratify_on"], cfg["ratios"], cfg["seed"])
+    return split
+
+
 def crosstab_md(df: pd.DataFrame, rows: str, cols: str) -> str:
     t = pd.crosstab(df[rows], df[cols], margins=True, margins_name="Total")
     head = "| " + rows + " | " + " | ".join(map(str, t.columns)) + " |"
@@ -133,7 +184,19 @@ def main():
     rest = df[~is_hard]
     ambiguous = rest[rest["label"] == amb_tag]
     pool = rest[rest["label"] != amb_tag].copy()
-    pool["split"] = stratified_split(pool, cfg["stratify_on"], cfg["ratios"], cfg["seed"])
+    frozen = load_frozen_splits(cfg.get("freeze_from"))
+    pool["split"] = assign_splits(pool, tax, frozen)
+    freeze_log = {}
+    if frozen:
+        kept = pool["text"].isin(frozen.keys())
+        frozen_test = {t for t, sp in frozen.items() if sp == "test"}
+        freeze_log = {
+            "freeze_from": cfg["freeze_from"],
+            "rows_keeping_their_split": int(kept.sum()),
+            "earlier_test_rows_still_in_test": int(pool["text"].isin(frozen_test).sum()),
+            "earlier_test_rows_total": len(frozen_test),
+            "new_rows": int((~kept).sum()),
+        }
 
     # Leakage checks: no text may sit in two splits, and no hard-negative text may be both
     # trained on and used to measure false alarms.
@@ -164,6 +227,7 @@ def main():
         "stratify_on": cfg["stratify_on"],
         "cross_source_dedupe": dedupe_log,
         "hard_negative_split": hard_log,
+        "split_freeze": freeze_log,
         "files": files,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
