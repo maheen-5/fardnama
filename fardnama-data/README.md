@@ -13,6 +13,7 @@ data/interim/<source>.csv   one source in the common format (made by the loaders
 data/processed/v<N>/        train / val / test (v1 = Mid-1 baseline, v2 = hard negatives in training,
                             v3 = Threat data added, v2 split frozen)
 harmonize/                  loader scripts
+transformer/                XLM-R fine-tuning on a Kaggle GPU (see transformer/README_TRANSFORMER.md)
 tests/                      pytest checks for the config and mappings
 ```
 
@@ -99,6 +100,11 @@ top of the frozen SVM. The label still comes from the balanced SVM; the calibrat
 `{"pipeline", "calibrator", "meta"}`; read it with `predict_with_confidence()` in `baseline/train_svm.py`.
 The v2 report adds calibration quality (Brier score, ECE, low-confidence share) and a comparison with the v1 model
 on the same test and held-out hard-negative rows.
+
+## Transformer (XLM-R)
+
+`transformer/train_transformer.py` fine-tunes XLM-R base on the same split and writes `results/xlmr_v3_all.md`
+with a comparison against the SVM. It needs a GPU, so it runs on Kaggle: see `transformer/README_TRANSFORMER.md`.
 
 ## Data sources and licences
 
