@@ -1,3 +1,10 @@
+class DemoStep {
+  const DemoStep(this.title, this.description);
+
+  final String title;
+  final String description;
+}
+
 class ElaFinding {
   const ElaFinding({
     required this.filename,
@@ -53,9 +60,17 @@ class ElaEditCheck {
 abstract final class DemoCase {
   static const caseNumber = 'FN-2291';
 
-  /// Number of steps in the demonstration flow. Step titles and descriptions
-  /// live in `lib/l10n/app_copy.dart` as `stepTitle0..8` / `stepDesc0..8`.
-  static const stepCount = 9;
+  static const steps = [
+    DemoStep('Add evidence', 'Bring in screenshots, chats or files'),
+    DemoStep('Read & organize', 'Text is pulled from every file'),
+    DemoStep('Understand what happened', 'Patterns are named and grouped'),
+    DemoStep('Assessment', 'Severity and legal grounding, together'),
+    DemoStep('Timeline', 'Everything laid out in order'),
+    DemoStep('Evidence vault', 'Everything kept safe, unchanged'),
+    DemoStep('Build report', 'One clear document, ready to share'),
+    DemoStep('Get support', 'Guidance for what to do next'),
+    DemoStep('Safety tools', 'Quick help if you feel unsafe'),
+  ];
 
   static const elaFindings = [
     ElaFinding(
