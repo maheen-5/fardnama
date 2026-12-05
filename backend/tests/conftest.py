@@ -1,10 +1,15 @@
-"""Shared fixtures for the classification tests.
+"""Shared fixtures for the backend tests.
 
-The real model (about 34 MB) is not in Git, so the tests build a TINY model with the same
-structure as the dataset-v2 file saved by fardnama-data/baseline/train_svm.py:
+Database: every database test runs on SQLite, and on PostgreSQL when ``TEST_DATABASE_URL`` is set,
+e.g. ``postgresql://user:pass@localhost:5432/fardnama_test``.
+
+Classification: the real model (about 34 MB) is not in Git, so the tests build a TINY model with the
+same structure as the file saved by fardnama-data/baseline/train_svm.py (dataset v2 and later):
     {"pipeline": TF-IDF + LinearSVC, "calibrator": CalibratedClassifierCV, "meta": {...}}
 It is trained on a handful of made-up sentences, so it checks the plumbing, not accuracy.
 """
+import os
+
 import joblib
 import pytest
 from sklearn.calibration import CalibratedClassifierCV
@@ -14,7 +19,12 @@ from sklearn.model_selection import KFold
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
+from app.database.connection import init_db, make_engine, make_session_factory
+from app.database.orm import Base
+from app.services.case_crypto import MasterKey
 from app.services.classifier_model import reset_classifier_cache
+from app.services.evidence_pipeline import EvidencePipeline
+from app.services.storage import LocalStorage
 
 TINY_DATA = {
     "Threat": ["tujhe maar dunga", "main tujhe maar dalunga", "ghar aa ke maar dunga",
@@ -65,3 +75,42 @@ def use_tiny_model(tiny_model_path, monkeypatch):
     reset_classifier_cache()
     yield tiny_model_path
     reset_classifier_cache()
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def engine(request):
+    if request.param == "sqlite":
+        eng = make_engine("sqlite://")
+    else:
+        url = os.getenv("TEST_DATABASE_URL")
+        if not url:
+            pytest.skip("set TEST_DATABASE_URL to run the PostgreSQL variant")
+        eng = make_engine(url)
+        Base.metadata.drop_all(eng)
+    init_db(eng)
+    yield eng
+    if request.param == "postgres":
+        Base.metadata.drop_all(eng)
+    eng.dispose()
+
+
+@pytest.fixture()
+def factory(engine):
+    return make_session_factory(engine)
+
+
+@pytest.fixture()
+def session(factory):
+    with factory() as db_session:
+        yield db_session
+        db_session.rollback()
+
+
+@pytest.fixture()
+def kek():
+    return MasterKey.generate()
+
+
+@pytest.fixture()
+def pipeline(session, kek, tmp_path):
+    return EvidencePipeline(session, kek, LocalStorage(tmp_path), clock=lambda: 1_700_000_000_000)
