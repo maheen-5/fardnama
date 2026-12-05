@@ -43,9 +43,46 @@ def test_synthetic_source_is_never_tested_on():
     assert s11["split_policy"] == "train_only"
 
 
-def test_v3_freezes_the_v2_split():
-    assert TAX["version"] == 3
+def test_v4_freezes_the_v2_split():
+    assert TAX["version"] == 4
     assert TAX["baseline"]["split"]["freeze_from"] == "v2"
+
+
+def test_s10_mapping_has_threat_and_english_hate_speech():
+    mapping = load_mapping("s10_jigsaw_threat", TAX)
+    assert mapping["threat"] == "Threat"
+    assert mapping["identity_hate"] == "Hate_speech"
+
+
+def test_s10_threat_takes_priority_over_identity_hate(monkeypatch):
+    import load_s10
+    cols = ["id", "comment_text", "threat", "identity_hate"]
+    train = pd.DataFrame([["1", "t only", "1", "0"], ["2", "both flags", "1", "1"],
+                          ["3", "hate only", "0", "1"], ["4", "neither", "0", "0"]], columns=cols)
+    test = pd.DataFrame([["5", "hate test", "0", "1"], ["6", "unscored", "-1", "-1"]], columns=cols)
+    frames = iter([train, test.drop(columns=["threat", "identity_hate"]),
+                   test[["id", "threat", "identity_hate"]]])
+    monkeypatch.setattr(load_s10.pd, "read_csv", lambda *a, **k: next(frames))
+    captured = {}
+    monkeypatch.setattr(load_s10, "write_interim", lambda df, log: captured.update(df=df, log=log))
+    monkeypatch.setattr(load_s10, "report", lambda log: None)
+    load_s10.main()
+    labels = dict(zip(captured["df"].original_text, captured["df"].original_label))
+    assert labels == {"t only": "threat", "both flags": "threat", "hate only": "identity_hate",
+                      "hate test": "identity_hate"}
+    log = captured["log"]
+    assert (log["threat_rows_in_train_file"], log["identity_hate_rows_in_train_file"]) == (2, 1)
+    assert (log["threat_rows_in_test_file"], log["identity_hate_rows_in_test_file"]) == (0, 1)
+
+
+def test_v4_has_english_hate_speech_in_train_and_test():
+    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v4"
+    if not (folder / "test.csv").exists():
+        pytest.skip("data/processed/v4 not built")
+    for split in ("train", "test"):
+        df = pd.read_csv(folder / f"{split}.csv", dtype=str, keep_default_na=False)
+        support = ((df.label == "Hate_speech") & (df.language == "english")).sum()
+        assert support > 0, split
 
 
 def test_s11_mapping_turns_jigsaw_flags_into_fardnama_labels():
