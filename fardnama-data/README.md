@@ -46,6 +46,10 @@ and a `<source>_log.json` that records how many rows were dropped and why
   Talk:..."). They are in train only, so no test score uses them; the team's 50-row review should catch the pattern.
 - The v3 test set has no real Roman Urdu Threat rows (s11 is train only), so Roman Urdu Threat is not measured yet.
   A small hand-written real test set (`split_policy: test_only`) is the planned fix.
+- Adding s9 (Amjad, Urdu tweets) made the models flag Urdu text as Threat too easily, also on older data. On the
+  13,986 original v2 test rows (scored with their v2 labels), Urdu-script macro-F1 dropped from 0.765 (SVM v2) to
+  0.700 (SVM v3) and 0.669 (XLM-R); accuracy overall went from 0.931 to 0.927. Many s9 rows labelled Neutral read
+  like threats ("he should be punished"), so the labels look inconsistent. FYP-2: review or down-weight s9.
 
 ## Merge and split
 
@@ -120,4 +124,4 @@ Raw data is not stored in this repository. Download each source into data/raw/<f
 | s10_jigsaw_threat   | Jigsaw Toxic Comment Classification, Kaggle: `train.csv`, `test.csv`, `test_labels.csv` (threat rows only)                                   | Labels CC0; text CC-BY-SA 3.0   |
 | s11_roman_translit  | FardNama team: s9 and Jigsaw train rows turned into Roman Urdu with an AI tool: `input.csv`, `fardnama_roman_urdu.csv`                       | Same as s9 / Jigsaw             |
 
-Data and trained models are rebuilt by the scripts and are not redistributed here.
+Data and trained models are rebuilt by the scripts and are not redistributed here.
