@@ -5,6 +5,10 @@ Perceptual hashing (pHash) and error level analysis (ELA).
 These endpoints only analyse the uploaded images and return results; they do not store
 anything. Upload limits and accepted image types are reused from the evidence endpoint
 (app/api/evidence.py) so both parts of the API follow the same rules.
+
+Every call, accepted or rejected, is written to the tamper-evident audit log
+(app/services/audit.py): action, outcome, status code and the SHA-256 of the inputs and the
+result. Never the images, file names or error texts.
 """
 from __future__ import annotations
 
@@ -13,6 +17,8 @@ from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 
 from app.api.evidence import IMAGE_EXTENSIONS, MAX_UPLOAD_BYTES, enforce_pixel_limit
+from app.services.audit import audited
+from app.services.custody_payload import output_hash
 from app.services.ela import DEFAULT_QUALITY, analyse, analyse_to_png
 from app.services.hashing import sha256_bytes
 from app.services.phash import DEFAULT_HASH_SIZE, compare_images, phash_bytes
@@ -64,16 +70,20 @@ async def phash_single(
     hash_size: int = HASH_SIZE_QUERY,
 ):
     """Return the perceptual hash (and SHA-256) of one image."""
-    _require_consent(consent)
-    data = await _read_image(file)
-    try:
-        value = phash_bytes(data, hash_size)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded image could not be decoded.") from exc
-    return {"filename": Path(file.filename).name, "sha256": sha256_bytes(data),
-            "phash": value, "hash_bits": hash_size * hash_size}
+    with audited("phash") as call:
+        _require_consent(consent)
+        data = await _read_image(file)
+        call.input_sha256.append(sha256_bytes(data))
+        try:
+            value = phash_bytes(data, hash_size)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="The uploaded image could not be decoded.") from exc
+        result = {"filename": Path(file.filename).name, "sha256": sha256_bytes(data),
+                  "phash": value, "hash_bits": hash_size * hash_size}
+        call.result_sha256 = output_hash(result).hex()
+        return result
 
 
 @router.post("/phash/compare")
@@ -84,22 +94,28 @@ async def phash_compare(
     hash_size: int = HASH_SIZE_QUERY,
 ):
     """Compare two images: SHA-256 equality (exact bytes) and pHash similarity (visual)."""
-    _require_consent(consent)
-    a, b = await _read_image(file_a), await _read_image(file_b)
-    try:
-        result = compare_images(a, b, hash_size)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="One of the uploaded images could not be decoded.") from exc
-    return {
-        "file_a": Path(file_a.filename).name,
-        "file_b": Path(file_b.filename).name,
-        "sha256_identical": sha256_bytes(a) == sha256_bytes(b),
-        **result.to_dict(),
-        "note": ("pHash measures visual similarity only; "
-                 "it does not prove or rule out manipulation."),
-    }
+    with audited("phash_compare") as call:
+        _require_consent(consent)
+        a = await _read_image(file_a)
+        call.input_sha256.append(sha256_bytes(a))
+        b = await _read_image(file_b)
+        call.input_sha256.append(sha256_bytes(b))
+        try:
+            result = compare_images(a, b, hash_size)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="One of the uploaded images could not be decoded.") from exc
+        payload = {
+            "file_a": Path(file_a.filename).name,
+            "file_b": Path(file_b.filename).name,
+            "sha256_identical": sha256_bytes(a) == sha256_bytes(b),
+            **result.to_dict(),
+            "note": ("pHash measures visual similarity only; "
+                     "it does not prove or rule out manipulation."),
+        }
+        call.result_sha256 = output_hash(payload).hex()
+        return payload
 
 
 @router.post("/ela")
@@ -109,15 +125,20 @@ async def ela_numbers(
     quality: int = QUALITY_QUERY,
 ):
     """Error level analysis: summary numbers and the brightest blocks to review (JSON)."""
-    _require_consent(consent)
-    data = await _read_image(file)
-    try:
-        result, *_ = analyse(data, quality=quality)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded image could not be decoded.") from exc
-    return {"filename": Path(file.filename).name, "sha256": sha256_bytes(data), **result.to_dict()}
+    with audited("ela") as call:
+        _require_consent(consent)
+        data = await _read_image(file)
+        call.input_sha256.append(sha256_bytes(data))
+        try:
+            result, *_ = analyse(data, quality=quality)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="The uploaded image could not be decoded.") from exc
+        payload = {"filename": Path(file.filename).name, "sha256": sha256_bytes(data),
+                   **result.to_dict()}
+        call.result_sha256 = output_hash(payload).hex()
+        return payload
 
 
 @router.post(
@@ -131,12 +152,15 @@ async def ela_image(
     quality: int = QUALITY_QUERY,
 ):
     """Error level analysis as a picture: original, ELA and heatmap side by side (PNG)."""
-    _require_consent(consent)
-    data = await _read_image(file)
-    try:
-        png = analyse_to_png(data, quality=quality)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded image could not be decoded.") from exc
-    return Response(content=png, media_type="image/png")
+    with audited("ela_image") as call:
+        _require_consent(consent)
+        data = await _read_image(file)
+        call.input_sha256.append(sha256_bytes(data))
+        try:
+            png = analyse_to_png(data, quality=quality)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="The uploaded image could not be decoded.") from exc
+        call.result_sha256 = sha256_bytes(png)
+        return Response(content=png, media_type="image/png")

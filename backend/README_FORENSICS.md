@@ -51,4 +51,36 @@ The demos use the synthetic sample images in `forensics_samples/` and write thei
 - Text, sharp edges and coloured areas always glow in ELA; judge a bright area against similar content.
 - ELA needs JPEG images; PNG screenshots have no compression history.
 - Repeated recompression (e.g. forwarding) can erase ELA traces.
-- Full integration into the evidence pipeline is planned for Final-1.
+- Pipeline integration: done for Final-1 (`analyse_image()` in `app/services/forensics_pipeline.py`).
+
+## Audit log (Final-1)
+
+Every `/api/forensics/*` call, accepted or rejected, appends one JSON line to
+`logs/forensics_audit.log` (or `FARDNAMA_AUDIT_LOG`): time, action, outcome, status code and the
+SHA-256 of the inputs and the result. No images, file names, error texts or IP addresses.
+Each line carries `prev_hash` and `entry_hash`, so an edited, deleted or reordered line is found by
+
+```
+python scripts/verify_audit_log.py
+```
+
+Code: `app/services/audit.py`; tests: `tests/test_audit.py`. One backend process writes the file;
+if it cannot be written the request still succeeds and the error goes to the server log.
+FastAPI rejects a request with a missing form field (422) before the endpoint runs, so those
+requests are not in the audit log. Pipeline calls to `analyse_image()` are recorded by the
+custody chain (`FORENSICS` stage) instead.
+
+## Threshold re-check on realistic screenshots (Final-1)
+
+The thresholds above were tuned on synthetic samples. `scripts/threshold_recheck.py` measures
+them on consented, real-style screenshots kept OUTSIDE the repository:
+
+```
+python scripts/threshold_recheck.py --init C:\Users\ZT\Documents\FYP\tests\forensics_real
+# add the images, fill in pairs.csv and ela.csv
+python scripts/threshold_recheck.py --samples C:\Users\ZT\Documents\FYP\tests\forensics_real
+```
+
+It writes `forensics_results/threshold_recheck.md` and `.json` (file names and numbers only):
+pHash verdict accuracy, distance ranges per expected class and a suggested boundary where the
+classes separate, and for JPEGs how much brighter a known edit is than the whole image.

@@ -1,5 +1,8 @@
 """Shared fixtures for the backend tests.
 
+isolated_audit_log (autouse): every test writes the forensics audit log to its own temporary
+file, so running the tests never adds lines to the real log in backend/logs/.
+
 Database: every database test runs on SQLite, and on PostgreSQL when ``TEST_DATABASE_URL`` is set,
 e.g. ``postgresql://user:pass@localhost:5432/fardnama_test``.
 
@@ -21,6 +24,7 @@ from sklearn.svm import LinearSVC
 
 from app.database.connection import init_db, make_engine, make_session_factory
 from app.database.orm import Base
+from app.services.audit import reset_audit_cache
 from app.services.case_crypto import MasterKey
 from app.services.classifier_model import reset_classifier_cache
 from app.services.evidence_pipeline import EvidencePipeline
@@ -114,3 +118,13 @@ def kek():
 @pytest.fixture()
 def pipeline(session, kek, tmp_path):
     return EvidencePipeline(session, kek, LocalStorage(tmp_path), clock=lambda: 1_700_000_000_000)
+
+
+@pytest.fixture(autouse=True)
+def isolated_audit_log(tmp_path, monkeypatch):
+    """Point the forensics audit log at a per-test file (see app/services/audit.py)."""
+    path = tmp_path / "forensics_audit.log"
+    monkeypatch.setenv("FARDNAMA_AUDIT_LOG", str(path))
+    reset_audit_cache()
+    yield path
+    reset_audit_cache()
