@@ -10,6 +10,10 @@ _ALLOWED_STAGES = {
     "OCR",
     "FORENSICS",
     "CLASSIFY",
+    # Case-level stages (interfaces.md question 2): they belong to the whole case, so they are
+    # recorded on a separate chain whose key is the case_id, not on an evidence item's chain.
+    "SUMMARY",
+    "REPORT",
 }
 _ZERO_HASH = bytes(32)
 

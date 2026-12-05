@@ -54,7 +54,7 @@ def test_unreadable_file(tmp_path):
 def test_v1_model_without_calibrator_is_refused(tmp_path):
     v1_like = tmp_path / "v1.joblib"
     joblib.dump(build_tiny_model()["pipeline"], v1_like)   # v1 files are a bare Pipeline
-    with pytest.raises(ClassifierUnavailable, match="not a dataset-v2 model"):
+    with pytest.raises(ClassifierUnavailable, match="not a calibrated SVM model"):
         load_classifier(v1_like)
 
 

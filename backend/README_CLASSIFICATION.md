@@ -21,18 +21,18 @@ file produced the result. `POST /api/classify` exposes the same function for dir
 
 ## The model file
 
-Trained by `fardnama-data/baseline/train_svm.py` (dataset v2): a dict
+Trained by `fardnama-data/baseline/train_svm.py` (dataset v3, config `no_s1`): a dict
 `{"pipeline", "calibrator", "meta"}`. The label comes from the balanced SVM; the calibrator
 gives the probabilities. The file is about 34 MB and is **not in Git**.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `FARDNAMA_CLASSIFIER_MODEL` | Path to the `.joblib` file | `../fardnama-data/models/svm_v2_no_s1.joblib` |
+| `FARDNAMA_CLASSIFIER_MODEL` | Path to the `.joblib` file | `../fardnama-data/models/svm_v3_no_s1.joblib` |
 | `FARDNAMA_CLASSIFIER_SHA256` | Expected SHA-256 of that file; a different file is refused **before** it is unpickled | not set (a warning is logged) |
 | `FARDNAMA_LOW_CONFIDENCE` | Overrides the model's `low_confidence` threshold | model's own (0.5) |
 | `FARDNAMA_CLASSIFY_MAX_CHARS` | Longest text `/api/classify` accepts (413 above it) | 20000 |
 
-Get the hash on Windows with `Get-FileHash ..\fardnama-data\models\svm_v2_no_s1.joblib`.
+Get the hash on Windows with `Get-FileHash ..\fardnama-data\models\svm_v3_no_s1.joblib`.
 
 **Security.** A `.joblib` file is a pickle and can run code when loaded, so set
 `FARDNAMA_CLASSIFIER_SHA256` in every deployment. A missing or wrong model gives a generic

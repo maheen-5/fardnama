@@ -9,8 +9,8 @@ class PickedEvidence {
 }
 
 typedef PickEvidence = Future<PickedEvidence?> Function();
-typedef UploadEvidence =
-    Future<void> Function(List<int> bytes, String filename, bool consent);
+typedef UploadEvidence = Future<void> Function(
+    List<int> bytes, String filename, bool consent);
 
 class UploadWidget extends StatefulWidget {
   const UploadWidget({
@@ -56,9 +56,8 @@ class _UploadWidgetState extends State<UploadWidget> {
       withData: true,
       allowMultiple: false,
     );
-    final file = result == null || result.files.isEmpty
-        ? null
-        : result.files.first;
+    final file =
+        result == null || result.files.isEmpty ? null : result.files.first;
     final bytes = file?.bytes;
     if (file == null || bytes == null) {
       return null;
