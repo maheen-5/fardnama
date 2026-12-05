@@ -1,0 +1,8 @@
+original_label,meaning,target_label,note
+amjad_1,s9 train row labelled threatening,Threat,transliterated from Urdu script
+amjad_0,s9 train row labelled non-threatening,Neutral,transliterated from Urdu script
+jigsaw_threat,Jigsaw train row with threat flag,Threat,translated from English
+jigsaw_identity_hate,Jigsaw train row with identity_hate (no threat),Hate_speech,translated from English
+jigsaw_insult,Jigsaw train row with insult (no threat or identity_hate),Harassment,translated from English
+jigsaw_toxic_only,Jigsaw train row with only toxic / severe_toxic / obscene,AMBIGUOUS,"not targeted enough to call Harassment; held out"
+jigsaw_clean,Jigsaw train row with no flag,Neutral,translated from English
