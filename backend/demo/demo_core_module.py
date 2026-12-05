@@ -24,7 +24,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Allow "from app...." when run as `python demo/demo_core_module.py` from the backend folder.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from app.services.merkle import merkle_root  # noqa: E402
+from app.services.merkle import (  # noqa: E402
+    merkle_proof,
+    merkle_root,
+    new_case_salt,
+    verify_proof,
+)
 
 LINES: list[str] = []
 
@@ -242,10 +247,10 @@ def main() -> int:
             and r.json()["ocr_status"] == "not_applicable",
         )
 
-        # --- 4. Merkle prototype -----------------------------------------------------------
+        # --- 4. Per-case salted Merkle tree and proofs (ADR-001 section 6) ---------------------
         say(
-            "\n[4] Merkle-root prototype over uploaded evidence hashes "
-            "(NOT a custody ledger)"
+            "\n[4] Per-case Merkle tree over evidence hashes, with a proof "
+            "(not yet connected to the upload API)"
         )
         hashes = [body["sha256"]]
 
@@ -254,30 +259,46 @@ def main() -> int:
             rr = upload(client, base, f"sample_{n}.png", extra, "image/png")
             hashes.append(rr.json()["sha256"])
 
-        root = merkle_root(hashes)
+        salt = new_case_salt()  # one random salt per case
+        entries = [bytes.fromhex(h) for h in hashes]
+        root = merkle_root(salt, entries)
         say(f"  leaves (evidence SHA-256 values): {len(hashes)}")
 
         for i, h in enumerate(hashes, 1):
             say(f"    leaf {i}: {h}")
 
-        say(f"  Merkle root                     : {root}")
+        say(f"  Merkle root (salted)            : {root.hex()}")
         failures += not check(
             "same leaves give the same root (deterministic)",
-            merkle_root(hashes) == root,
+            merkle_root(salt, entries) == root,
         )
 
-        altered = list(hashes)
-        altered[1] = hashlib.sha256(b"tampered evidence").hexdigest()
-        say(f"  Merkle root after altering leaf 2 : {merkle_root(altered)}")
+        altered = list(entries)
+        altered[1] = hashlib.sha256(b"tampered evidence").digest()
+        say(f"  Merkle root after altering leaf 2 : {merkle_root(salt, altered).hex()}")
         failures += not check(
             "altering one leaf changes the root (tamper-evident)",
-            merkle_root(altered) != root,
+            merkle_root(salt, altered) != root,
         )
         failures += not check(
             "different evidence sets cannot share a root "
             "(no duplicate-leaf ambiguity)",
-            merkle_root(["a", "b", "c"])
-            != merkle_root(["a", "b", "c", "c"]),
+            merkle_root(salt, entries) != merkle_root(salt, entries + [entries[-1]]),
+        )
+        failures += not check(
+            "the same evidence in another case (other salt) gives an unrelated root",
+            merkle_root(new_case_salt(), entries) != root,
+        )
+
+        proof = merkle_proof(salt, entries, 1)
+        say(f"  proof for leaf 2 has {len(proof)} sibling hash(es)")
+        failures += not check(
+            "proof of leaf 2 verifies against the root (selective disclosure)",
+            verify_proof(salt, entries[1], proof, root),
+        )
+        failures += not check(
+            "the same proof is rejected for a different item",
+            not verify_proof(salt, entries[0], proof, root),
         )
 
     say("\n" + "=" * 70)
