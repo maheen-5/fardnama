@@ -22,6 +22,7 @@ from app.database.orm import (
     CaseKeyRow,
     CaseRootRow,
     CaseRow,
+    CaseSeverityRow,
     CustodyEventRow,
     EvidenceRow,
     ResultObjectRow,
@@ -149,7 +150,8 @@ class CaseService:
                 except Exception:  # keep going; the caller can retry the failures
                     report.unpin_failures.append(ref)
         self._session.flush()
-        for table in (CaseRootRow, CustodyEventRow, ResultObjectRow, EvidenceRow, CaseKeyRow):
+        for table in (CaseSeverityRow, CaseRootRow, CustodyEventRow, ResultObjectRow,
+                      EvidenceRow, CaseKeyRow):
             self._session.execute(
                 delete(table).where(table.case_id == cid).execution_options(
                     synchronize_session=False
