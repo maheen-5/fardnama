@@ -64,11 +64,11 @@ The input is the OCR text of one evidence item. In FYP-1 the whole extracted tex
   "language": "roman_urdu",
   "input_sha256": "9f2c…e41a",
   "model": {
-  "name": "svm-tfidf",
-  "version": "v2",
-  "dataset_version": "v2",
-  "taxonomy_version": 2,
-  "file_sha256": "5be0…a91c"
+    "name": "svm-tfidf",
+    "version": "v3",
+    "dataset_version": "v3",
+    "taxonomy_version": 3,
+    "file_sha256": "5be0…a91c"
 },
   "created_at": "2026-11-09T11:00:00Z",
   "disclaimer": "Automated indicator for a human reviewer; not a finding."
