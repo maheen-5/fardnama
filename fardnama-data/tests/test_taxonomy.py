@@ -56,3 +56,19 @@ def test_normalize_text():
 def test_ambiguous_rows_are_excluded_from_training():
     assert TAX["ambiguous"]["use_in_training"] is False
     assert (ROOT / "config" / "taxonomy.yaml").exists()
+
+
+def test_hard_negative_sets_are_valid():
+    trainable = {str(lab["id"]) for lab in TAX["labels"]}
+    for hn in TAX.get("hard_negative_sets", []):
+        fraction = hn.get("train_fraction", 0)
+        assert 0 <= fraction < 1
+        if fraction:
+            assert hn["train_label"] in trainable
+
+
+def test_calibration_config():
+    cal = TAX["baseline"].get("calibration")
+    if cal:
+        assert cal["method"] in {"sigmoid", "isotonic"}
+    assert 0 < TAX["baseline"].get("low_confidence_threshold", 0.5) < 1

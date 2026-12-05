@@ -10,7 +10,7 @@ config/taxonomy.yaml        labels, priority order, AMBIGUOUS rule, source list
 mappings/<source>.csv       original label -> target label, one file per source
 data/raw/<source>/          downloaded files, never edited
 data/interim/<source>.csv   one source in the common format (made by the loaders)
-data/processed/v1/          train / val / test (next step: merge + split)
+data/processed/v<N>/        train / val / test (v1 = Mid-1 baseline, v2 = hard negatives in training)
 harmonize/                  loader scripts
 tests/                      pytest checks for the config and mappings
 ```
@@ -40,7 +40,7 @@ and a `<source>_log.json` that records how many rows were dropped and why
 ## Merge and split
 
 ```
-python harmonize/merge_split.py   # writes data/processed/v1/
+python harmonize/merge_split.py   # writes data/processed/v<version>/ (version comes from taxonomy.yaml)
 ```
 
 Cross-source dedupe (most severe label wins on conflicts), hard negatives and AMBIGUOUS rows held out,
@@ -48,17 +48,30 @@ then an 80/10/10 split stratified on label + language with the seed from `config
 Outputs: `train.csv`, `val.csv`, `test.csv`, `ambiguous.csv`, `hard_negatives.csv`, `stats.md`, `manifest.json`.
 Read them with `dtype=str, keep_default_na=False`.
 
+**v2 (Final-1).** `train_fraction: 0.5` in `hard_negative_sets` moves a seeded half of the 582 casual-profanity
+rows into `train.csv` as Neutral (they keep `original_label` 4, and are also listed in `hard_negatives_train.csv`);
+the other half stays in `hard_negatives.csv` as the false-alarm test. This runs after the main split with its own
+random generator, so `val.csv` and `test.csv` are identical to v1.
+
 ## SVM + TF-IDF baseline
 
 ```
 python baseline/train_svm.py                 # both configs: all sources, and without s1
 python baseline/train_svm.py --configs all   # one config only
+python baseline/train_svm.py --compare v1    # also score models/svm_v1_<config>.joblib on the same rows (default)
 ```
 
 Word 1-2 grams + char 2-5 grams (TF-IDF), LinearSVC with class_weight=balanced, C chosen on val,
 evaluated once on test. Writes `models/svm_v1_<config>.joblib` and `results/svm_v1_<config>.md` / `.json`
 (per-class scores, confusion matrix, per language, per source, hard-negative false-alarm rate,
 top features per class).
+
+**v2 (Final-1).** After the SVM is trained, a `CalibratedClassifierCV` (sigmoid) is fitted on the validation set on
+top of the frozen SVM. The label still comes from the balanced SVM; the calibrator supplies the probabilities used as
+`scores` and `confidence` in `docs/interfaces.md`. The v2 model file is a dict
+`{"pipeline", "calibrator", "meta"}`; read it with `predict_with_confidence()` in `baseline/train_svm.py`.
+The v2 report adds calibration quality (Brier score, ECE, low-confidence share) and a comparison with the v1 model
+on the same test and held-out hard-negative rows.
 
 ## Data sources and licences
 
