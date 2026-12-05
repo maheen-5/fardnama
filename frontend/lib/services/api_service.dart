@@ -47,7 +47,8 @@ class ApiService {
   ) async {
     final request = http.MultipartRequest(
       'POST',
-      Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/evidence/upload'),
+      Uri.parse(
+          '${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/evidence/upload'),
     )
       ..fields['consent'] = consent ? 'true' : 'false'
       ..files.add(

@@ -1,0 +1,23 @@
+{
+  // Run the Flutter app with F5 (needs the "Flutter" VS Code extension).
+  // Pick the configuration from the Run and Debug panel.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "FardNama app (Chrome)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "frontend",
+      "program": "lib/main.dart",
+      "deviceId": "chrome"
+    },
+    {
+      "name": "FardNama app (Windows desktop)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "frontend",
+      "program": "lib/main.dart",
+      "deviceId": "windows"
+    }
+  ]
+}
