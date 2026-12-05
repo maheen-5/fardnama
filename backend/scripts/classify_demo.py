@@ -1,6 +1,6 @@
 """Classifier demo: run the REAL trained model on a fixed set of made-up messages.
 
-Use it to check that the backend loads the dataset-v2 model and produces results in the
+Use it to check that the backend loads the dataset-v3 model and produces results in the
 docs/interfaces.md shape, and to record evidence for the report (label, confidence, the
 low-confidence flag, language, Doxxing indicator and time per message).
 
@@ -8,7 +8,7 @@ The messages are invented for testing. The phone number is a dummy. No real evid
 
 Usage (from backend/):
   python scripts/classify_demo.py          # model from FARDNAMA_CLASSIFIER_MODEL, or
-                                           # ../fardnama-data/models/svm_v2_no_s1.joblib
+                                           # ../fardnama-data/models/svm_v3_no_s1.joblib
   python scripts/classify_demo.py --model path/to/model.joblib
 Writes classification_results/classify_demo.md and .json, and prints the table.
 """

@@ -1,7 +1,7 @@
 """Loading the trained SVM classifier (Section 6) into the backend.
 
 The model file
-  fardnama-data/baseline/train_svm.py (dataset v2) saves a dict:
+  fardnama-data/baseline/train_svm.py (dataset v2 and later; FYP-1 uses v3) saves a dict:
       {"pipeline": TF-IDF + LinearSVC, "calibrator": CalibratedClassifierCV, "meta": {...}}
   The label comes from the balanced SVM; the calibrator turns the SVM's scores into
   probabilities. This module reads the file the same way predict_with_confidence() in
@@ -10,7 +10,7 @@ The model file
 
 Where the file is found
   FARDNAMA_CLASSIFIER_MODEL   path to the .joblib file. Default, for local development:
-                              <repo>/fardnama-data/models/svm_v2_no_s1.joblib
+                              <repo>/fardnama-data/models/svm_v3_no_s1.joblib
   FARDNAMA_CLASSIFIER_SHA256  optional SHA-256 of that file. When set, the file is hashed
                               and REFUSED if it does not match, before it is unpickled.
 
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 ENV_MODEL_PATH = "FARDNAMA_CLASSIFIER_MODEL"
 ENV_MODEL_SHA256 = "FARDNAMA_CLASSIFIER_SHA256"
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_MODEL_PATH = REPO_ROOT / "fardnama-data" / "models" / "svm_v2_no_s1.joblib"
+DEFAULT_MODEL_PATH = REPO_ROOT / "fardnama-data" / "models" / "svm_v3_no_s1.joblib"
 
 REQUIRED_META = ("name", "version", "dataset_version", "taxonomy_version", "labels")
 
@@ -117,7 +117,8 @@ def load_classifier(path: Optional[Path] = None, sha256: Optional[str] = None) -
 
     if not isinstance(obj, dict) or obj.get("pipeline") is None or obj.get("calibrator") is None:
         raise ClassifierUnavailable(
-            f"{path} is not a dataset-v2 model (expected a dict with 'pipeline' and 'calibrator'). "
+            f"{path} is not a calibrated SVM model from dataset v2 or later "
+            "(expected a dict with 'pipeline' and 'calibrator'). "
             "v1 models give no probabilities, so they cannot fill `confidence`.")
     meta = dict(obj.get("meta") or {})
     missing = [k for k in REQUIRED_META if k not in meta]
