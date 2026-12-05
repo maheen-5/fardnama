@@ -60,3 +60,11 @@ Screenshots: _<attach>_
 - Only the original upload is hashed at Mid-1; the separate working-copy hash is Final-1.
 - OCR uses the English Tesseract model (`eng`); Roman Urdu text accuracy is not evaluated.
 - The Merkle code is a utility prototype, not a custody ledger.
+
+## Update (Final-1): Merkle tree aligned to ADR-001 section 6
+
+The Mid-1 Merkle prototype (`leaf:` / `node:` text prefixes, no salt) was replaced by the per-case salted
+tree of ADR-001 section 6 (`0x00` / `0x01` byte prefixes, salted leaves, odd node promoted, proofs). The
+eight Mid-1 Merkle tests were superseded by the 36 tests in `backend/tests/test_merkle.py`, which also
+cover proofs, case isolation and the link to the custody ledger. The Mid-1 results above describe the
+prototype as it was demonstrated at Mid-1.

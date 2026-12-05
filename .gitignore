@@ -232,3 +232,10 @@ deployment/ipfs/swarm.key
 
 
 !frontend/lib/
+
+secrets/
+backend/secrets/
+*.kek
+backend/data/
+.env
+.venv/
