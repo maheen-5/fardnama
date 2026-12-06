@@ -35,14 +35,20 @@ services:
 
   # Private Kubo IPFS node for evidence storage
   ipfs:
-    image: ipfs/kubo:v0.32.1
+    image: ipfs/kubo:v0.43.2
     environment:
       LIBP2P_FORCE_PNET: "1"
-      IPFS_PROFILE: server
     volumes:
       - ipfsdata:/data/ipfs
       - ./ipfs/swarm.key:/data/ipfs/swarm.key:ro
-      - ./ipfs/init.sh:/container-init.d/001-private.sh:ro
+      - ./ipfs/init.sh:/container-init.d/001-private-network.sh:ro
+    # No ports: the API has no login, only the backend reaches it at http://ipfs:5001
+    healthcheck:
+      test: ["CMD-SHELL", "ipfs id > /dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
     networks:
       - fardnama-net
@@ -54,6 +60,14 @@ services:
       ["anvil", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--state", "/anvil/state.json"]
     volumes:
       - anvildata:/anvil
+    # Published to this machine only so npm run deploy:local can reach it
+    ports:
+      - "127.0.0.1:8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
     networks:
       - fardnama-net
@@ -65,15 +79,20 @@ services:
       context: ../backend
     env_file:
       - ../.env
+    # REGISTRY_ADDRESS keeps coming from ../.env
+    environment:
+      STORAGE_BACKEND: ipfs
+      IPFS_API_URL: http://ipfs:5001
+      ETH_RPC_URL: http://ethereum:8545
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       ipfs:
-        condition: service_started
+        condition: service_healthy
       ethereum:
-        condition: service_started
+        condition: service_healthy
     secrets:
       - fardnama_kek
       - registrar_key
