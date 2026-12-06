@@ -104,3 +104,10 @@ correct; predicted Harassment 51, Hate_speech 6, Neutral 2).
 ## Notes for the report
 
 - No roman_urdu test rows for Threat: its score in that language is not measured.
+- Taxonomy v1.2 section 7.1: `no_s1` (s1 excluded), not `all` (this report), is the designated
+  benchmark configuration — see `results/svm_v6_no_s1.md`.
+- Taxonomy v1.2 section 7.2: urdu_script Hate_speech has only 16 test rows (125 across train/val/test);
+  read its score above as a rough signal, not a stable metric. v1.2 also calls the hard-negative
+  false-alarm rate above (63.2%) "the weakest number in the dataset."
+- Taxonomy v1.2 section 1: Doxxing is not a classifier label (0 rows; a separate pattern-based
+  detector handles it) — this model has 4 labels.

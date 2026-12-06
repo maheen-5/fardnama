@@ -10,6 +10,14 @@ writes a report in the same format, with a side-by-side comparison against `resu
 
 Plain DistilBERT (`distilbert-base-uncased`) is English-only and cannot read Urdu, so it is not used.
 
+**Taxonomy v1.2 note.** Per `FardNama_Label_Taxonomy_v1.2.pdf` section 7.1, `no_s1` (s1 excluded) is
+now the designated benchmark configuration, not `all` — the steps below and `kaggle_xlmr_v6.ipynb`
+still default to `all`; switch both to `no_s1` first if you want the XLM-R run to match the
+benchmark. Two evaluation caveats apply to either config (v1.2 section 7.2): Roman Urdu Threat has
+0 test rows, and Urdu-script Hate_speech has only 16 — read any score on those as unmeasured or
+high-variance, not a stable metric. The model has 4 labels (Threat, Harassment, Hate_speech,
+Neutral); Doxxing is not a classifier label (0 rows; handled by a separate pattern-based detector).
+
 ## What it does
 
 1. Fine-tunes for 3 epochs (lr 2e-5, batch 32, max 128 tokens, fp16 on GPU) with class weights in the loss

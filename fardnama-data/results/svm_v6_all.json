@@ -688,5 +688,22 @@
         "Neutral": 2
       }
     }
+  },
+  "taxonomy_v1_2_notes": {
+    "benchmark_config": {
+      "note": "Taxonomy v1.2 section 7.1: no_s1 (s1 excluded), not all (this report), is the designated benchmark configuration.",
+      "see": "results/svm_v6_no_s1.json"
+    },
+    "urdu_script_hate_speech_test_rows": {
+      "note": "Taxonomy v1.2 section 7.2: urdu_script Hate_speech has only 16 test rows (125 across train/val/test); treat its score as a rough signal, not a stable metric.",
+      "test_rows": 16,
+      "total_rows_all_splits": 125
+    },
+    "hard_negative_false_alarm_rate": {
+      "note": "Taxonomy v1.2 section 7.1 calls this rate \"the weakest number in the dataset\"."
+    },
+    "doxxing": {
+      "note": "Taxonomy v1.2 section 1: Doxxing is not a classifier label (0 rows; handled by a separate pattern-based detector). This model has 4 labels."
+    }
   }
 }

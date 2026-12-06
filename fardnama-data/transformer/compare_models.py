@@ -12,8 +12,16 @@ The two training reports give each model's scores. This script answers what they
 Usage (from fardnama-data/, on a laptop CPU; needs torch + transformers, about 20-40 minutes for 14,556 rows):
   python transformer/compare_models.py
   python transformer/compare_models.py --limit 500          # quick check
-Defaults: models/svm_v6_all.joblib, models/xlmr_v6_all/, data/processed/v6/test.csv.
+Defaults: models/svm_v6_all.joblib, models/xlmr_v6_all/, data/processed/v6/test.csv, --config all.
 Writes results/compare_svm_xlmr_v6_all.md and .json.
+
+Taxonomy v1.2 note (section 7): no_s1 is the benchmark config, not all. --config must match
+whatever --svm/--xlmr were actually trained on, since it decides which test rows are excluded
+before comparing (same source list as train_svm.py's CONFIGS). Pass --config no_s1 --svm
+models/svm_v6_no_s1.joblib --xlmr models/xlmr_v6_no_s1 once an xlmr_v6_no_s1 model exists. Either
+config: Roman Urdu has 0 Threat test rows and Urdu-script has only 16 Hate_speech test rows, so
+those by_language/by_label cells are unmeasured or high-variance, not stable metrics. The model
+has 4 labels; Doxxing is not a classifier label.
 """
 from __future__ import annotations
 
@@ -33,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "harmonize"))
 sys.path.insert(0, str(ROOT / "baseline"))
 sys.path.insert(0, str(ROOT / "transformer"))
-from train_svm import read  # noqa: E402
+from train_svm import CONFIGS, read  # noqa: E402
 
 # Common words of each language, enough to tell a code-mixed line from a plain one. Words that are common in BOTH
 # languages ("to", "me", "is", "main", "ho", "ye", "wo") are left out of both lists on purpose.
@@ -217,6 +225,10 @@ def main(argv=None):
     ap.add_argument("--svm", type=Path, default=ROOT / "models" / "svm_v6_all.joblib")
     ap.add_argument("--xlmr", type=Path, default=ROOT / "models" / "xlmr_v6_all")
     ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed" / "v6")
+    ap.add_argument("--config", default="all", choices=list(CONFIGS),
+                    help="source-exclusion config the test rows are filtered to, matching whatever "
+                         "--svm/--xlmr were trained on (taxonomy v1.2 section 7.1: no_s1 is the "
+                         "benchmark config, not all)")
     ap.add_argument("--out", type=Path, default=ROOT / "results" / "compare_svm_xlmr_v6_all")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--examples", type=int, default=8)
@@ -227,6 +239,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     test = read(args.data_dir / "test.csv")
+    test = test[~test["source"].isin(CONFIGS[args.config])].reset_index(drop=True)
     if args.limit and len(test) > args.limit:
         test = test.sample(n=args.limit, random_state=args.seed).reset_index(drop=True)
     print(f"{len(test):,} test rows")
@@ -246,7 +259,7 @@ def main(argv=None):
         print(f"predictions saved to {pred_file} (rerun the analysis with --reuse)")
 
     result = compare(test, svm_pred, xlmr_pred, meta["labels"], args.examples, args.seed)
-    result.update({"dataset": meta.get("dataset", "v6"), "config": meta.get("config", "all"),
+    result.update({"dataset": meta.get("dataset", "v6"), "config": args.config,
                    "svm_model": args.svm.name, "xlmr_model": args.xlmr.name, "limit": args.limit})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     stem = args.out.with_name(args.out.name + ("_limit" if args.limit else ""))
