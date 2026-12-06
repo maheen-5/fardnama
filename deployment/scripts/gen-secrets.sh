@@ -15,7 +15,8 @@ if [ ! -f "${ipfs_dir}/swarm.key" ]; then
     printf '/base16/\n'
     openssl rand -hex 32
   } > "${ipfs_dir}/swarm.key"
-  chmod 600 "${ipfs_dir}/swarm.key"
+  # 644 so the non-root users inside the containers (ipfs, app) can read the bind-mounted file; the parent directory is 700, so other users on the host still cannot reach it.
+  chmod 644 "${ipfs_dir}/swarm.key"
   printf 'Created %s\n' "${ipfs_dir}/swarm.key"
 else
   printf 'Already exists: %s\n' "${ipfs_dir}/swarm.key"
@@ -23,7 +24,8 @@ fi
 
 if [ ! -f "${secrets_dir}/fardnama_kek" ]; then
   openssl rand -hex 32 > "${secrets_dir}/fardnama_kek"
-  chmod 600 "${secrets_dir}/fardnama_kek"
+  # 644 so the non-root users inside the containers (ipfs, app) can read the bind-mounted file; the parent directory is 700, so other users on the host still cannot reach it.
+  chmod 644 "${secrets_dir}/fardnama_kek"
   printf 'Created %s\n' "${secrets_dir}/fardnama_kek"
 else
   printf 'Already exists: %s\n' "${secrets_dir}/fardnama_kek"
