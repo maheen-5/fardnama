@@ -6,3 +6,6 @@ NAMECALLING,Name-calling,Harassment,coarse
 OFFENSIVE,Offensive,Harassment,coarse
 PROFANE,Profane,Harassment,coarse
 CURSE,Curse,AMBIGUOUS,76 rows; excluded from training
+override_Hate_speech,Team hand relabel to Hate_speech (taxonomy v1.1; overrides/s4_relabel.csv),Hate_speech,"v5: set by apply_overrides; traces each relabel"
+override_Neutral,Team hand relabel to Neutral (taxonomy v1.1; overrides/s4_relabel.csv),Neutral,"v5: set by apply_overrides; traces each relabel"
+override_Threat,Team hand relabel to Threat (taxonomy v1.1; overrides/s4_relabel.csv),Threat,"v5: set by apply_overrides; traces each relabel"

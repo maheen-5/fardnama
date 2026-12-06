@@ -43,8 +43,8 @@ def test_synthetic_source_is_never_tested_on():
     assert s11["split_policy"] == "train_only"
 
 
-def test_v4_freezes_the_v2_split():
-    assert TAX["version"] == 4
+def test_v5_freezes_the_v2_split():
+    assert TAX["version"] == 5
     assert TAX["baseline"]["split"]["freeze_from"] == "v2"
 
 
@@ -75,14 +75,69 @@ def test_s10_threat_takes_priority_over_identity_hate(monkeypatch):
     assert (log["threat_rows_in_test_file"], log["identity_hate_rows_in_test_file"]) == (0, 1)
 
 
-def test_v4_has_english_hate_speech_in_train_and_test():
-    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v4"
+def test_v5_has_english_hate_speech_in_train_and_test():
+    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v5"
     if not (folder / "test.csv").exists():
-        pytest.skip("data/processed/v4 not built")
+        pytest.skip("data/processed/v5 not built")
     for split in ("train", "test"):
         df = pd.read_csv(folder / f"{split}.csv", dtype=str, keep_default_na=False)
         support = ((df.label == "Hate_speech") & (df.language == "english")).sum()
         assert support > 0, split
+
+
+def test_v5_has_urdu_script_hate_speech_in_train_and_test():
+    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v5"
+    if not (folder / "test.csv").exists():
+        pytest.skip("data/processed/v5 not built")
+    for split in ("train", "test"):
+        df = pd.read_csv(folder / f"{split}.csv", dtype=str, keep_default_na=False)
+        support = ((df.label == "Hate_speech") & (df.language == "urdu_script")).sum()
+        assert support > 0, split
+
+
+def test_overrides_relabel_rows_and_trace_them(tmp_path, monkeypatch):
+    import common
+    (tmp_path / "s9_relabel.csv").write_text("text,old_label,new_label\nhate row,Threat,Hate_speech\n", encoding="utf-8")
+    monkeypatch.setattr(common, "OVERRIDES", tmp_path)
+    raw = pd.DataFrame({"original_text": ["hate row", "other"], "original_label": ["1", "1"], "raw_file": "t.csv"})
+    df, ov, stats = common.apply_overrides(raw, "s9_amjad_threat", "s9_relabel.csv")
+    assert df.original_label.tolist() == ["override_Hate_speech", "1"]
+    out, log = common.build_interim(df, "s9_amjad_threat")
+    assert dict(zip(out.original_text, out.label)) == {"hate row": "Hate_speech", "other": "Threat"}
+    assert common.check_overrides(out, ov, "s9_amjad_threat", stats)["overrides_matched_once"] == 1
+
+
+def test_an_unmatched_or_wrong_override_stops_the_build(tmp_path, monkeypatch):
+    import common
+    monkeypatch.setattr(common, "OVERRIDES", tmp_path)
+    raw = pd.DataFrame({"original_text": ["a row"], "original_label": ["1"], "raw_file": "t.csv"})
+    (tmp_path / "x.csv").write_text("text,old_label,new_label\nmissing row,Threat,Neutral\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="matched no row"):
+        common.apply_overrides(raw, "s9_amjad_threat", "x.csv")
+    (tmp_path / "x.csv").write_text("text,old_label,new_label\na row,Harassment,Neutral\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not old_label"):
+        common.apply_overrides(raw, "s9_amjad_threat", "x.csv")
+
+
+def test_all_real_overrides_matched_exactly_once():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    for src, name in (("s9_amjad_threat", "s9"), ("s4_farah_zenodo", "s4")):
+        log_file = root / "data" / "interim" / f"{src}_log.json"
+        if not log_file.exists():
+            pytest.skip("interim data not built")
+        log = json.loads(log_file.read_text(encoding="utf-8"))
+        n = len(pd.read_csv(root / "overrides" / f"{name}_relabel.csv", dtype=str, encoding="utf-8"))
+        assert log["overrides_total"] == n and log["overrides_matched_once"] == n, src
+        assert log["overrides_unmatched"] == 0, src
+
+
+def test_override_files_have_only_the_documented_columns():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("s9", "s4"):
+        ov = pd.read_csv(root / "overrides" / f"{name}_relabel.csv", dtype=str, encoding="utf-8")
+        assert list(ov.columns) == ["text", "old_label", "new_label"]
+        assert (ov.old_label != ov.new_label).all()
 
 
 def test_s11_mapping_turns_jigsaw_flags_into_fardnama_labels():

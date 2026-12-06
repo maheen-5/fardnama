@@ -3,7 +3,7 @@
 # This file holds only what the code needs. Per-source label mappings live in mappings/*.csv.
 # Change a rule here -> bump `version` -> rebuild the dataset as the matching data/processed/v<version>/.
 
-version: 4
+version: 5
 # Label "None" was renamed to "Neutral" on 2026-10-18: pandas reads the text None in a CSV as a missing value.
 # v2 (2026-11-29): half of the hard-negative set moves into training as Neutral (see hard_negative_sets),
 #                  and a probability calibrator is added on top of the SVM (see baseline.calibration).
@@ -15,6 +15,9 @@ version: 4
 #                  v2 test rows are still in the v3 test set and v2/v3 can be compared on them.
 # v4 (2026-12-06): s10 now also loads Jigsaw identity_hate=1 rows as English Hate_speech (previously
 #                  zero English Hate_speech data existed).
+# v5 (2026-12-06): the team's hand relabels of 198 s9/s4 rows under taxonomy v1.1 (overrides/s9_relabel.csv,
+#                  overrides/s4_relabel.csv, applied in load_s9.py and load_s4.py; traced by override_<label>
+#                  original labels). Split policies are unchanged (s9 published split, freeze_from v2).
 last_updated: "2026-12-03"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
