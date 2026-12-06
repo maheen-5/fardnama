@@ -1,0 +1,37 @@
+# Private IPFS (Kubo) node for FardNama evidence storage (Section 4).
+# Maheen owns docker-compose.yml: she should merge this service into it (or review it as it is).
+#
+#   1. create deployment/ipfs/swarm.key  (README_IPFS.md, step 3). It is git-ignored.
+#   2. docker compose -f deployment/ipfs/docker-compose.ipfs.yml up -d
+services:
+  ipfs:
+    image: ipfs/kubo:v0.43.2          # the version the team already runs; change it on purpose
+    container_name: fd-ipfs
+    environment:
+      LIBP2P_FORCE_PNET: "1"          # no swarm key = the node refuses to start (private or off)
+    volumes:
+      - ipfs-data:/data/ipfs          # a NAMED volume, so the data survives a container rebuild
+      - ./swarm.key:/data/ipfs/swarm.key:ro
+      - ./init.sh:/container-init.d/001-private-network.sh:ro
+    ports:
+      # Development: the RPC API on THIS machine only. It has no login, so never write
+      # "5001:5001" or "0.0.0.0:5001:5001". Remove this block when the backend runs in Docker too
+      # (it then reaches the node at http://ipfs:5001 on the internal network).
+      - "127.0.0.1:5001:5001"
+    healthcheck:
+      test: ["CMD-SHELL", "ipfs id > /dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  ipfs-data:
+
+# When this joins the main compose file, give the backend:
+#   environment:
+#     STORAGE_BACKEND: ipfs
+#     IPFS_API_URL: http://ipfs:5001
+#   depends_on:
+#     ipfs:
+#       condition: service_healthy
