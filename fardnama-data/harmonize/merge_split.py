@@ -4,11 +4,16 @@ Steps
   1. Read data/interim/<source>.csv for every source marked `used` in taxonomy.yaml.
   2. Cross-source dedupe on the cleaned text. If the copies carry different labels,
      the most severe one wins (taxonomy priority), as the taxonomy document says.
-  3. Hold out the hard-negative set(s) named in taxonomy.yaml (Source 5, label 4).
+  3. Take out the hard-negative set(s) named in taxonomy.yaml (Source 5, label 4).
   4. Hold out the remaining AMBIGUOUS rows (not used for training).
   5. Stratified split on label + language with the ratios and seed from taxonomy.yaml.
-  6. Write data/processed/v<version>/ : train.csv, val.csv, test.csv,
-     ambiguous.csv, hard_negatives.csv, stats.md, manifest.json.
+  6. (v2) Split each hard-negative set with its own seeded shuffle: `train_fraction` of it is
+     added to train with `train_label` (Neutral); the rest stays held out as the false-alarm
+     test. This runs AFTER step 5 and uses a separate random generator, so the train/val/test
+     split of every other row is exactly the same as in v1.
+  7. Write data/processed/v<version>/ : train.csv, val.csv, test.csv, ambiguous.csv,
+     hard_negatives.csv (held-out part), hard_negatives_train.csv (part added to train),
+     stats.md, manifest.json.
 
 Usage (from the project root):  python harmonize/merge_split.py
 """
@@ -66,6 +71,22 @@ def stratified_split(df: pd.DataFrame, keys: list[str], ratios: dict, seed: int)
     return split
 
 
+def split_hard_negatives(hard: pd.DataFrame, fraction: float, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split one hard-negative set into (part added to train, held-out part).
+
+    Deterministic: the rows are sorted, then shuffled with their own random.Random(seed),
+    so this never touches the generator used by stratified_split(). fraction 0 (or missing)
+    keeps the whole set held out, which is the v1 behaviour."""
+    if hard.empty or not fraction:
+        return hard.iloc[0:0], hard
+    if not 0 < fraction < 1:
+        raise ValueError(f"train_fraction must be between 0 and 1, got {fraction}")
+    idx = sorted(hard.index)
+    random.Random(seed).shuffle(idx)
+    n_train = round(len(idx) * fraction)
+    return hard.loc[sorted(idx[:n_train])], hard.loc[sorted(idx[n_train:])]
+
+
 def crosstab_md(df: pd.DataFrame, rows: str, cols: str) -> str:
     t = pd.crosstab(df[rows], df[cols], margins=True, margins_name="Total")
     head = "| " + rows + " | " + " | ".join(map(str, t.columns)) + " |"
@@ -83,31 +104,57 @@ def main():
     df = pd.concat([read_interim(s) for s in used], ignore_index=True)
     df, dedupe_log = cross_source_dedupe(df, tax)
 
-    # Hard negatives first (they are also AMBIGUOUS), then the remaining AMBIGUOUS rows.
-    is_hard = pd.Series(False, index=df.index)
-    for hn in tax.get("hard_negative_sets", []):
-        is_hard |= (df["source"] == hn["source"]) & df["original_label"].isin([str(x) for x in hn["original_labels"]])
-    hard = df[is_hard]
-    rest = df[~is_hard]
+    cfg = tax["baseline"]["split"]
     amb_tag = tax["ambiguous"]["tag"]
+    trainable = {str(lab["id"]) for lab in tax["labels"]}
+
+    # Hard negatives first (they are also AMBIGUOUS), then the remaining AMBIGUOUS rows.
+    # Each set is split into a part added to train and a held-out part (step 6).
+    is_hard = pd.Series(False, index=df.index)
+    hard_to_train, hard_held_out, hard_log = [], [], {}
+    for hn in tax.get("hard_negative_sets", []):
+        mask = (df["source"] == hn["source"]) & df["original_label"].isin([str(x) for x in hn["original_labels"]])
+        mask &= ~is_hard
+        is_hard |= mask
+        fraction = hn.get("train_fraction", 0)
+        to_train, held_out = split_hard_negatives(df[mask], fraction, cfg["seed"])
+        if len(to_train):
+            if hn.get("train_label") not in trainable:
+                raise ValueError(f"hard_negative_sets '{hn['name']}': train_label must be one of {sorted(trainable)}")
+            to_train = to_train.assign(label=hn["train_label"])
+        hard_to_train.append(to_train)
+        hard_held_out.append(held_out)
+        hard_log[hn["name"]] = {"rows": int(mask.sum()), "train_fraction": fraction,
+                                "train_label": hn.get("train_label"),
+                                "added_to_train": int(len(to_train)), "held_out": int(len(held_out))}
+    hard_train = pd.concat(hard_to_train) if hard_to_train else df.iloc[0:0]
+    hard_test = pd.concat(hard_held_out) if hard_held_out else df.iloc[0:0]
+
+    rest = df[~is_hard]
     ambiguous = rest[rest["label"] == amb_tag]
     pool = rest[rest["label"] != amb_tag].copy()
-
-    cfg = tax["baseline"]["split"]
     pool["split"] = stratified_split(pool, cfg["stratify_on"], cfg["ratios"], cfg["seed"])
 
-    # Leakage check: no text may sit in two splits.
+    # Leakage checks: no text may sit in two splits, and no hard-negative text may be both
+    # trained on and used to measure false alarms.
     assert pool.groupby("text")["split"].nunique().max() == 1, "a text appears in more than one split"
+    assert not set(hard_train["text"]) & set(hard_test["text"]), "a hard negative is in both train and held-out"
+    assert not (set(hard_train["text"]) | set(hard_test["text"])) & set(pool["text"]), \
+        "a hard-negative text also appears in train/val/test"
 
     files = {}
     for name in ["train", "val", "test"]:
         part = pool[pool["split"] == name].drop(columns="split")
+        if name == "train":
+            part = pd.concat([part, hard_train], ignore_index=True)
         part.to_csv(out_dir / f"{name}.csv", index=False, encoding="utf-8")
         files[name] = int(len(part))
     ambiguous.to_csv(out_dir / "ambiguous.csv", index=False, encoding="utf-8")
-    hard.to_csv(out_dir / "hard_negatives.csv", index=False, encoding="utf-8")
+    hard_test.to_csv(out_dir / "hard_negatives.csv", index=False, encoding="utf-8")
+    hard_train.to_csv(out_dir / "hard_negatives_train.csv", index=False, encoding="utf-8")
     files["ambiguous"] = int(len(ambiguous))
-    files["hard_negatives"] = int(len(hard))
+    files["hard_negatives"] = int(len(hard_test))
+    files["hard_negatives_train"] = int(len(hard_train))
 
     manifest = {
         "dataset_version": f"v{tax['version']}",
@@ -116,11 +163,15 @@ def main():
         "ratios": cfg["ratios"],
         "stratify_on": cfg["stratify_on"],
         "cross_source_dedupe": dedupe_log,
+        "hard_negative_split": hard_log,
         "files": files,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
+    hn_labels = ", ".join(sorted({str(v["train_label"]) for v in hard_log.values() if v["added_to_train"]})) or "-"
+    # Tables count the hard negatives that were added to train, so they match train.csv.
     split_order = pd.CategoricalDtype(["train", "val", "test"], ordered=True)
+    pool = pd.concat([pool, hard_train.assign(split="train")], ignore_index=True)
     pool["split"] = pool["split"].astype(split_order)
     md = [
         f"# FardNama dataset {manifest['dataset_version']} — stats",
@@ -137,7 +188,8 @@ def main():
         f"| Removed as cross-source duplicates | {dedupe_log['rows_removed']:,} |",
         f"| Texts found in more than one source | {dedupe_log['texts_in_more_than_one_source']:,} |",
         f"| ...of which had conflicting labels (most severe kept) | {dedupe_log['texts_with_conflicting_labels']:,} |",
-        f"| Held out: hard negatives | {files['hard_negatives']:,} |",
+        f"| Hard negatives added to train (as {hn_labels}) | {files['hard_negatives_train']:,} |",
+        f"| Held out: hard negatives (false-alarm test) | {files['hard_negatives']:,} |",
         f"| Held out: AMBIGUOUS | {files['ambiguous']:,} |",
         f"| Train | {files['train']:,} |",
         f"| Val | {files['val']:,} |",
@@ -149,6 +201,8 @@ def main():
         "## Source × split", "", crosstab_md(pool, "source", "split"), "",
         "## Notes", "",
         "- Doxxing has no rows in any source, so it does not appear in these tables.",
+        "- Hard negatives added to train keep original_label 4 and source s5_rizwan, so they can be traced "
+        "(see hard_negatives_train.csv). The held-out half is hard_negatives.csv.",
         "- English (Source 3) dominates; report baseline results per language and per source.",
         "- Report results with and without s1_roman_urdu_abuse (suspected synthetic).",
         "- Read these CSVs with dtype=str and keep_default_na=False to be safe.",
