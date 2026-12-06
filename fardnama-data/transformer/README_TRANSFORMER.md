@@ -1,7 +1,8 @@
 # Transformer classifier (XLM-R) on dataset v6
 
 `train_transformer.py` fine-tunes a multilingual transformer on the same v6 train/val/test split as the SVM, and
-writes a report in the same format, with a side-by-side comparison against `results/svm_v6_all.json`.
+writes a report in the same format, with a side-by-side comparison against `results/svm_v6_no_s1.json` (the
+notebook's `--config no_s1`, taxonomy v1.2's benchmark config).
 
 | Model (`--model`) | Hugging Face id | Notes |
 |---|---|---|
@@ -12,8 +13,7 @@ Plain DistilBERT (`distilbert-base-uncased`) is English-only and cannot read Urd
 
 **Taxonomy v1.2 note.** Per `FardNama_Label_Taxonomy_v1.2.pdf` section 7.1, `no_s1` (s1 excluded) is
 now the designated benchmark configuration, not `all` — the steps below and `kaggle_xlmr_v6.ipynb`
-still default to `all`; switch both to `no_s1` first if you want the XLM-R run to match the
-benchmark. Two evaluation caveats apply to either config (v1.2 section 7.2): Roman Urdu Threat has
+default to `no_s1` to match. Two evaluation caveats apply to either config (v1.2 section 7.2): Roman Urdu Threat has
 0 test rows, and Urdu-script Hate_speech has only 16 — read any score on those as unmeasured or
 high-variance, not a stable metric. The model has 4 labels (Threat, Harassment, Hate_speech,
 Neutral); Doxxing is not a classifier label (0 rows; handled by a separate pattern-based detector).
@@ -39,15 +39,15 @@ Neutral); Doxxing is not a classifier label (0 rows; handled by a separate patte
 4. Add Input → Your Datasets → `fardnama-v6`. Settings: Accelerator **GPU T4**, Internet **on**
    (a phone-verified account is needed for both).
 5. Save Version → **Save & Run All**. A 2-minute smoke run goes first, then the full run (about 1–2 hours).
-6. When it finishes: open the version → Output → download `fardnama_xlmr_v6_all.zip`.
-   Put `results/*` into `fardnama-data/results/` (committed) and `models/xlmr_v6_all/` into
+6. When it finishes: open the version → Output → download `fardnama_xlmr_v6_no_s1.zip`.
+   Put `results/*` into `fardnama-data/results/` (committed) and `models/xlmr_v6_no_s1/` into
    `fardnama-data/models/` (gitignored).
 
 ## Output
 
 ```
-models/xlmr_v6_all/            config.json, model.safetensors, tokenizer files, fardnama_meta.json
-results/xlmr_v6_all.md|.json
+models/xlmr_v6_no_s1/            config.json, model.safetensors, tokenizer files, fardnama_meta.json
+results/xlmr_v6_no_s1.md|.json
 ```
 
 `fardnama_meta.json` holds the label order, the temperature and max_len. Read a saved model with
@@ -57,16 +57,16 @@ script turn logits into labels and confidence the same way.
 ## Row-by-row comparison with the SVM
 
 `compare_models.py` runs the SVM and the downloaded XLM-R model on the same test rows (on CPU, about 20–40 minutes)
-and writes `results/compare_svm_xlmr_v6_all.md`: agreement (both right / only one right / both wrong) with an exact
+and writes `results/compare_svm_xlmr_v6_no_s1.md`: agreement (both right / only one right / both wrong) with an exact
 McNemar test, scores per language and per label, scores on code-mixed Roman Urdu/English rows, the most common
-mistakes, and example rows. Needs `models/svm_v6_all.joblib` and `models/xlmr_v6_all/`.
+mistakes, and example rows. Needs `models/svm_v6_no_s1.joblib` and `models/xlmr_v6_no_s1/`.
 
 ```
 py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 py -m pip install transformers
-py transformer/compare_models.py --limit 500   # quick check
-py transformer/compare_models.py
-py transformer/compare_models.py --reuse      # analysis again from the saved predictions (seconds)
+py transformer/compare_models.py --config no_s1 --svm models/svm_v6_no_s1.joblib --xlmr models/xlmr_v6_no_s1 --out results/compare_svm_xlmr_v6_no_s1 --predictions data/predictions/svm_xlmr_v6_no_s1_test.csv --limit 500   # quick check
+py transformer/compare_models.py --config no_s1 --svm models/svm_v6_no_s1.joblib --xlmr models/xlmr_v6_no_s1 --out results/compare_svm_xlmr_v6_no_s1 --predictions data/predictions/svm_xlmr_v6_no_s1_test.csv
+py transformer/compare_models.py --config no_s1 --svm models/svm_v6_no_s1.joblib --xlmr models/xlmr_v6_no_s1 --out results/compare_svm_xlmr_v6_no_s1 --predictions data/predictions/svm_xlmr_v6_no_s1_test.csv --reuse      # analysis again from the saved predictions (seconds)
 ```
 
 Per-row predictions are saved to `data/predictions/` (gitignored: it holds test-set text).
