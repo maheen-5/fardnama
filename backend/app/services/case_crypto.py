@@ -44,6 +44,7 @@ OBJECT_TYPES = (
     "ela_panel",
     "summary",
     "report",
+    "severity",
 )
 KEK_PATH_ENV = "FARDNAMA_KEK_FILE"
 DEFAULT_KEK_PATH = "/run/secrets/fardnama_kek"

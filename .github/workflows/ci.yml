@@ -4,7 +4,7 @@
 # into develop or main, and on demand from the Actions tab ("Run workflow").
 #
 # Each job first checks whether its part of the project exists in the repo
-# (backend/, frontend/, contracts/). If a part is not committed yet, the job
+# (backend/, frontend/, blockchain/). If a part is not committed yet, the job
 # prints a notice and passes instead of failing, so the workflow stays usable
 # while modules are still being pushed. As soon as the folder is committed,
 # its lint and tests run automatically.
@@ -29,6 +29,24 @@ jobs:
   backend:
     name: Backend (flake8 + pytest)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fardnama
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fardnama_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fardnama"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      ipfs:
+        image: ipfs/kubo:v0.43.2
+        ports:
+          - 5001:5001
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -68,10 +86,26 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: flake8 backend/ --max-line-length=100 --exclude=.venv,venv,__pycache__
 
+      - name: Wait for the IPFS API
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -sf -X POST http://localhost:5001/api/v0/version > /dev/null; then
+              echo "IPFS API is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::IPFS API did not answer within 60 s"
+          exit 1
+
       - name: Run unit tests (pytest)
         if: steps.detect.outputs.present == 'true'
         working-directory: backend
-        run: python -m pytest tests/ -v --junitxml=../pytest-report.xml
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://fardnama:ci-only@localhost:5432/fardnama_test
+          IPFS_API_URL: http://localhost:5001
+        run: python -m pytest tests/ -v -rs --junitxml=../pytest-report.xml
 
       - name: Upload test report
         if: always() && steps.detect.outputs.present == 'true'
@@ -137,25 +171,27 @@ jobs:
       - name: Detect contracts
         id: detect
         run: |
-          if [ -f contracts/package.json ]; then
+          if [ -f blockchain/package.json ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Contracts skipped::EvidenceRegistry is design-only at Mid-1; contracts/ is added in Final-1."
+            echo "::notice title=Contracts skipped::blockchain/package.json not found in this commit."
           fi
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         if: steps.detect.outputs.present == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: blockchain/package-lock.json
 
       - name: Install and test
         if: steps.detect.outputs.present == 'true'
-        working-directory: contracts
+        working-directory: blockchain
         run: |
           npm ci
-          npx hardhat test
+          npm test
 
   deployment:
     name: Deployment config (compose + shell)
@@ -184,3 +220,122 @@ jobs:
       - name: Shellcheck deployment scripts
         run: |
           shellcheck deployment/ipfs/init.sh deployment/scripts/gen-secrets.sh
+
+  compose-smoke:
+    name: Compose smoke test
+    needs: backend
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: deployment/docker-compose.yml
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Create env and secrets
+        run: |
+          cp .env.example .env
+          bash deployment/scripts/gen-secrets.sh
+
+      - name: Start the stack
+        run: docker compose -f "$COMPOSE_FILE" up -d --build
+
+      - name: Wait for the backend
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -sf http://localhost:8000/health > /dev/null; then
+              echo "Backend is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Backend /health did not answer within 180 s"
+          exit 1
+
+      - name: Upload evidence and check the ledger
+        id: upload
+        run: |
+          echo "FardNama compose smoke test" > /tmp/smoke.txt
+          response="$(curl -sf -F "file=@/tmp/smoke.txt;type=text/plain" -F consent=true \
+            http://localhost:8000/api/evidence/upload)"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.ledger.verified == true' > /dev/null \
+            || { echo "::error::ledger.verified is not true"; exit 1; }
+          case_id="$(echo "$response" | jq -r '.case_id // empty')"
+          if [ -z "$case_id" ]; then
+            echo "::error::case_id is empty"
+            exit 1
+          fi
+          echo "case_id=$case_id" >> "$GITHUB_OUTPUT"
+
+      - name: Detect blockchain
+        id: chain
+        run: |
+          if [ -f blockchain/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Anchoring check skipped::blockchain/package.json not found in this commit."
+          fi
+
+      - name: Set up Node.js 22
+        if: steps.chain.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: blockchain/package-lock.json
+
+      - name: Deploy EvidenceRegistry to the local chain
+        if: steps.chain.outputs.present == 'true'
+        working-directory: blockchain
+        env:
+          ETH_RPC_URL: http://127.0.0.1:8545
+        run: |
+          npm ci
+          npm run deploy:local
+
+      - name: Point the backend at the registry
+        if: steps.chain.outputs.present == 'true'
+        run: |
+          address="$(jq -r '.address // empty' blockchain/deployments/localhost.json)"
+          if [ -z "$address" ]; then
+            echo "::error::No address in blockchain/deployments/localhost.json"
+            exit 1
+          fi
+          echo "REGISTRY_ADDRESS=$address" >> .env
+          docker compose -f "$COMPOSE_FILE" up -d backend
+
+      - name: Wait for the backend again
+        if: steps.chain.outputs.present == 'true'
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -sf http://localhost:8000/health > /dev/null; then
+              echo "Backend is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Backend /health did not answer within 180 s"
+          exit 1
+
+      - name: Upload to the same case and check anchoring
+        if: steps.chain.outputs.present == 'true'
+        env:
+          CASE_ID: ${{ steps.upload.outputs.case_id }}
+        run: |
+          echo "FardNama compose smoke test, second file" > /tmp/smoke2.txt
+          response="$(curl -sf -F "file=@/tmp/smoke2.txt;type=text/plain" -F consent=true \
+            -F "case_id=$CASE_ID" http://localhost:8000/api/evidence/upload)"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.anchor.status == "anchored"' > /dev/null \
+            || { echo "::error::anchor.status is not \"anchored\""; exit 1; }
+
+      - name: Show container state and logs
+        if: failure()
+        run: |
+          docker compose -f "$COMPOSE_FILE" ps
+          docker compose -f "$COMPOSE_FILE" logs --tail=200
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f "$COMPOSE_FILE" down -v
