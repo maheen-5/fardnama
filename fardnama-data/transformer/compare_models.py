@@ -12,8 +12,8 @@ The two training reports give each model's scores. This script answers what they
 Usage (from fardnama-data/, on a laptop CPU; needs torch + transformers, about 20-40 minutes for 14,556 rows):
   python transformer/compare_models.py
   python transformer/compare_models.py --limit 500          # quick check
-Defaults: models/svm_v3_all.joblib, models/xlmr_v3_all/, data/processed/v3/test.csv.
-Writes results/compare_svm_xlmr_v3_all.md and .json.
+Defaults: models/svm_v6_all.joblib, models/xlmr_v6_all/, data/processed/v6/test.csv.
+Writes results/compare_svm_xlmr_v6_all.md and .json.
 """
 from __future__ import annotations
 
@@ -214,14 +214,14 @@ def run_models(args, test: pd.DataFrame):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--svm", type=Path, default=ROOT / "models" / "svm_v3_all.joblib")
-    ap.add_argument("--xlmr", type=Path, default=ROOT / "models" / "xlmr_v3_all")
-    ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed" / "v3")
-    ap.add_argument("--out", type=Path, default=ROOT / "results" / "compare_svm_xlmr_v3_all")
+    ap.add_argument("--svm", type=Path, default=ROOT / "models" / "svm_v6_all.joblib")
+    ap.add_argument("--xlmr", type=Path, default=ROOT / "models" / "xlmr_v6_all")
+    ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "processed" / "v6")
+    ap.add_argument("--out", type=Path, default=ROOT / "results" / "compare_svm_xlmr_v6_all")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--examples", type=int, default=8)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--predictions", type=Path, default=ROOT / "data" / "predictions" / "svm_xlmr_v3_all_test.csv",
+    ap.add_argument("--predictions", type=Path, default=ROOT / "data" / "predictions" / "svm_xlmr_v6_all_test.csv",
                     help="per-row predictions are saved here (data/ is gitignored)")
     ap.add_argument("--reuse", action="store_true", help="read --predictions instead of running the models again")
     args = ap.parse_args(argv)
@@ -246,7 +246,7 @@ def main(argv=None):
         print(f"predictions saved to {pred_file} (rerun the analysis with --reuse)")
 
     result = compare(test, svm_pred, xlmr_pred, meta["labels"], args.examples, args.seed)
-    result.update({"dataset": meta.get("dataset", "v3"), "config": meta.get("config", "all"),
+    result.update({"dataset": meta.get("dataset", "v6"), "config": meta.get("config", "all"),
                    "svm_model": args.svm.name, "xlmr_model": args.xlmr.name, "limit": args.limit})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     stem = args.out.with_name(args.out.name + ("_limit" if args.limit else ""))

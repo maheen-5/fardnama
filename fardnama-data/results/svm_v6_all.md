@@ -67,6 +67,24 @@ Features: word 1-2 grams + char 2-5 grams (TF-IDF). Model: LinearSVC, class_weig
 | Neutral F1 | 0.940 | 0.950 |
 | Hard-negative false-alarm rate | 61.2% | 63.2% |
 
+## v4 vs v6 on rows shared with v4's test set, and s10 Threat recall
+
+14,559 of v4's 14,887 test rows are still in v6's test set (exact text match); scored here against
+v6's current labels (19 of the 14,559 have a different label in v4 vs v6, mostly from the s9 Threat
+re-annotation), so this isolates the model-vs-model difference from the label changes.
+
+| Measure | v4 model | v6 model |
+|---|---|---|
+| Threat precision | 0.389 | 0.407 |
+| Threat recall | 0.562 | 0.617 |
+| Threat F1 | 0.460 | 0.490 |
+| Macro-F1 (these 14,559 rows, 4 classes) | 0.6806 | 0.6899 |
+
+(162 of the 14,559 shared rows are Threat.)
+
+s10_jigsaw_threat Threat recall (this model, on s10's 120 test-set Threat rows): **50.8%** (61
+correct; predicted Harassment 51, Hate_speech 6, Neutral 2).
+
 ## C tuning on validation
 
 | C | Val macro-F1 | Seconds |

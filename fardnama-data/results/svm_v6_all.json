@@ -658,5 +658,35 @@
       },
       "false_alarm_rate": 0.6117
     }
+  },
+  "extra_metrics": {
+    "v4_vs_v6_shared_test_rows": {
+      "note": "14,559 of v4 test.csv's 14,887 rows (exact text match) are still in v6 test.csv; scored here against v6's current labels (19 of the 14,559 have a different label in v4 vs v6, mostly from the s9 Threat re-annotation), so this isolates the model-vs-model difference from the label changes.",
+      "shared_rows": 14559,
+      "threat_support": 162,
+      "v4_model": {
+        "threat_precision": 0.3889,
+        "threat_recall": 0.5617,
+        "threat_f1": 0.4596,
+        "macro_f1": 0.6806
+      },
+      "v6_model": {
+        "threat_precision": 0.4065,
+        "threat_recall": 0.6173,
+        "threat_f1": 0.4902,
+        "macro_f1": 0.6899
+      }
+    },
+    "s10_jigsaw_threat_recall": {
+      "model": "svm_v6_all.joblib",
+      "rows": 120,
+      "recall": 0.5083,
+      "predicted": {
+        "Threat": 61,
+        "Harassment": 51,
+        "Hate_speech": 6,
+        "Neutral": 2
+      }
+    }
   }
 }

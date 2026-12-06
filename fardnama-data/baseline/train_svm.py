@@ -4,8 +4,22 @@ What it does
   1. Reads data/processed/v1/{train,val,test}.csv (+ hard_negatives.csv).
   2. Turns text into TF-IDF features: word 1-2 grams + character 2-5 grams
      (character n-grams help with Roman Urdu spelling variation: kutta / kutya / kuttay).
-  3. Trains a linear SVM with class_weight="balanced" (Threat has only ~71 training rows).
-  4. Picks the SVM setting C on the validation set (best macro-F1), using the plain SVM.
+  3. Trains a linear SVM. Default: class_weight="balanced". --class-weight sqrt switches to a
+     square-root-dampened version (see sqrt_balanced_weights): plain "balanced" gives
+     Hate_speech rows ~40x the weight of a Neutral row on this data, which is steep enough that
+     casual profanity gets flagged as Harassment/Hate_speech most of the time (the hard-negative
+     false-alarm rate); the square root keeps the rare-class boost but cuts that multiple
+     roughly in half. Documented experiment: results/svm_v6-sqrtcw_no_s1.md vs
+     results/svm_v6_no_s1.md (test macro-F1 0.7254 -> 0.7095; hard-negative false-alarm rate
+     65.1% -> 41.1% with threshold tuning). --class-weight sqrt costs some accuracy, especially
+     on the already data-starved Urdu-script Hate_speech class, so "balanced" stays the default.
+  4. Picks the SVM setting C on the validation set (best val macro-F1). --class-weight sqrt also
+     splits hard_negatives.csv in half (hard_neg_val/hard_neg_test): hard_neg_val is checked at
+     every C too, and the candidate with the best val macro-F1 among those whose hard_neg_val
+     false-alarm rate stays under 20% wins; if none clears that bar, the C that maximises
+     val_macro_f1 - 0.25*hard_neg_val_fpr is used instead. hard_neg_test is never touched until
+     the final report. Default mode ignores hard_negatives.csv while choosing C and scores the
+     full set at the end, as before.
   5. (v2) When taxonomy.yaml has baseline.calibration, fits a probability calibrator on the
      VALIDATION set on top of the final SVM (the SVM itself is not changed). LinearSVC alone gives
      scores, not probabilities. The label still comes from the balanced SVM, as in v1; the
@@ -15,6 +29,10 @@ What it does
   6. Evaluates ONCE on the test set: per-class precision/recall/F1, macro-F1, confusion matrix,
      per language, per source, the false-alarm rate on the held-out hard-negative set and, for a
      calibrated model, calibration quality (Brier score, ECE, low-confidence share).
+  6b. --class-weight sqrt only: per-class decision thresholds are tuned on val on top of the
+      calibrated probabilities (a class's prediction falls back to Neutral when its probability
+      is below that class's threshold), reported as raw-argmax vs threshold-tuned metrics on
+      val and on hard_neg_test. Not used for the headline numbers above.
   7. (v2) If an earlier model exists (default models/svm_v1_<config>.joblib), evaluates it on the
      SAME test and hard-negative rows, so the before/after numbers are a fair comparison.
   8. Saves the model and a Markdown + JSON report.
@@ -34,6 +52,12 @@ Usage (from the project root):
   python baseline/train_svm.py --configs all   # only one
   python baseline/train_svm.py --compare v2    # earlier model to compare against
                                                # (default: the version before this one)
+  python baseline/train_svm.py --tag sqrtcw    # writes svm_v<N>-sqrtcw_<config>.* instead of
+                                               # svm_v<N>_<config>.*, so an experiment does not
+                                               # overwrite the plain run's files
+  python baseline/train_svm.py --class-weight sqrt --configs no_s1 --tag sqrtcw
+                                               # the dampened-weight / hard-neg-split / threshold
+                                               # -tuning experiment described at step 3 above
 Outputs:
   models/svm_v1_<config>.joblib
   results/svm_v1_<config>.md   and   results/svm_v1_<config>.json
@@ -69,14 +93,15 @@ CONFIGS = {
     "all": [],
     "no_s1": ["s1_roman_urdu_abuse"],
 }
-C_GRID = [0.1, 0.3, 1.0, 3.0]
+C_GRID = [0.005, 0.01, 0.03, 0.05, 0.1, 0.3, 1.0]
+THRESHOLD_GRID = [round(0.05 * i, 2) for i in range(1, 20)]  # 0.05 .. 0.95
 
 
 def read(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8")
 
 
-def build_pipeline(C: float = 1.0, small: bool = False) -> Pipeline:
+def build_pipeline(C: float = 1.0, small: bool = False, class_weight="balanced") -> Pipeline:
     """small=True drops the min_df limits so the unit tests can run on a few rows."""
     min_word, min_char = (1, 1) if small else (2, 3)
     features = FeatureUnion([
@@ -87,8 +112,74 @@ def build_pipeline(C: float = 1.0, small: bool = False) -> Pipeline:
     ])
     return Pipeline([
         ("tfidf", features),
-        ("svm", LinearSVC(C=C, class_weight="balanced", max_iter=5000)),
+        ("svm", LinearSVC(C=C, class_weight=class_weight, max_iter=5000)),
     ])
+
+
+def sqrt_balanced_weights(labels: pd.Series, normalize_to: str = "Neutral") -> dict[str, float]:
+    """class_weight="balanced" gives weight N/(K*N_c) per class, which is extremely steep once a
+    class like Hate_speech is this rare (on v6/no_s1 train it comes out near 40x a Neutral row).
+    Taking the square root compresses that gap while still favouring the rare classes, then the
+    whole set is rescaled so `normalize_to` (Neutral) sits at exactly 1.0, matching how a plain
+    unweighted SVM would treat the majority class."""
+    counts = labels.value_counts()
+    n, k = len(labels), len(counts)
+    raw = {c: float((n / (k * cnt)) ** 0.5) for c, cnt in counts.items()}
+    base = raw[normalize_to]
+    return {c: w / base for c, w in raw.items()}
+
+
+def split_hard_negatives(hn: pd.DataFrame, seed: int = 42) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """50/50 split of the hard-negative (casual profanity) set: hard_neg_val is checked at every C
+    below so the false-alarm rate is part of model selection, and hard_neg_test is held out
+    untouched until the final report, so that number stays a fair held-out test. Stratified by
+    language where more than one is present (today they are all roman_urdu, from s5's
+    Profane/Untargeted rows)."""
+    rng = np.random.RandomState(seed)
+    val_parts, test_parts = [], []
+    for _, g in hn.groupby("language"):
+        order = rng.permutation(len(g))
+        half = len(order) // 2
+        val_parts.append(g.iloc[order[:half]])
+        test_parts.append(g.iloc[order[half:]])
+    val = pd.concat(val_parts).reset_index(drop=True)
+    test = pd.concat(test_parts).reset_index(drop=True)
+    return val, test
+
+
+def tune_thresholds(y_true, proba: np.ndarray, classes: list[str], default: str = "Neutral") -> dict[str, float]:
+    """For each non-default class, the probability threshold (from THRESHOLD_GRID) that maximises
+    that class's own F1 on this set, under the rule: predict argmax over `classes`; if the argmax
+    class is c and its probability is below threshold[c], fall back to `default` instead. Classes
+    are evaluated independently because thresholding only ever turns a `c` prediction into
+    `default`, never into another class, so one class's choice cannot change another's F1."""
+    y_true = np.asarray(y_true)
+    argmax_idx = proba.argmax(axis=1)
+    top_class = np.array([classes[i] for i in argmax_idx])
+    top_proba = proba[np.arange(len(proba)), argmax_idx]
+    thresholds = {default: 0.0}
+    for c in classes:
+        if c == default:
+            continue
+        mask_c = top_class == c
+        best_t, best_f1 = 0.0, -1.0
+        for t in THRESHOLD_GRID:
+            pred = np.where(mask_c & (top_proba < t), default, top_class)
+            f1 = f1_score(y_true, pred, labels=[c], average="macro", zero_division=0)
+            if f1 > best_f1:
+                best_f1, best_t = f1, t
+        thresholds[c] = float(best_t)
+    return thresholds
+
+
+def apply_thresholds(proba: np.ndarray, classes: list[str], thresholds: dict[str, float],
+                     default: str = "Neutral") -> np.ndarray:
+    """Labels from `proba`/`classes` under the same fall-back-to-`default` rule used to tune them."""
+    argmax_idx = proba.argmax(axis=1)
+    top_class = np.array([classes[i] for i in argmax_idx])
+    top_proba = proba[np.arange(len(proba)), argmax_idx]
+    below = np.array([top_proba[i] < thresholds.get(top_class[i], 0.0) for i in range(len(top_class))])
+    return np.where(below, default, top_class)
 
 
 def fit_calibrator(model: Pipeline, texts, labels, method: str = "sigmoid") -> CalibratedClassifierCV:
@@ -197,11 +288,13 @@ def false_alarms(model, hn: pd.DataFrame) -> dict:
     }
 
 
-def run_config(name: str, exclude: list[str], data_dir: Path, version: str, compare: str | None = None) -> dict:
+def run_config(name: str, exclude: list[str], data_dir: Path, version: str, compare: str | None = None,
+              dataset_version: str | None = None, class_weight_mode: str = "balanced") -> dict:
     tax = load_taxonomy()
     calibration = tax["baseline"].get("calibration")
     threshold = float(tax["baseline"].get("low_confidence_threshold", 0.5))
     order = [str(l["id"]) for l in tax["labels"]]
+    dataset_version = dataset_version or version
 
     def load(split):
         df = read(data_dir / f"{split}.csv")
@@ -212,19 +305,54 @@ def run_config(name: str, exclude: list[str], data_dir: Path, version: str, comp
     print(f"\n=== config '{name}': train {len(train):,} / val {len(val):,} / test {len(test):,} ===")
     print("labels:", labels)
 
-    # 1) choose C on the validation set
+    if class_weight_mode == "sqrt":
+        weights = sqrt_balanced_weights(train["label"])
+        print("  class weights (sqrt-dampened balanced, Neutral=1.0):", {c: round(w, 3) for c, w in weights.items()})
+    else:
+        weights = "balanced"
+
+    hn_path = data_dir / "hard_negatives.csv"
+    hn_val = hn_test = hn_full = None
+    if hn_path.exists():
+        if class_weight_mode == "sqrt":
+            hn_val, hn_test = split_hard_negatives(read(hn_path))
+            print(f"  hard negatives split: {len(hn_val)} hard_neg_val / {len(hn_test)} hard_neg_test")
+        else:
+            hn_full = read(hn_path)
+    hn_report = hn_full if hn_full is not None else hn_test
+
+    # 1) choose C on the validation set (--class-weight sqrt also checks hard_neg_val's false-alarm rate)
     tuning = []
     for C in C_GRID:
         t0 = time.time()
-        m = build_pipeline(C).fit(train["text"], train["label"])
+        m = build_pipeline(C, class_weight=weights).fit(train["text"], train["label"])
         f1 = f1_score(val["label"], m.predict(val["text"]), labels=labels, average="macro", zero_division=0)
-        tuning.append({"C": C, "val_macro_f1": round(float(f1), 4), "seconds": round(time.time() - t0, 1)})
-        print(f"  C={C:<4} val macro-F1={f1:.4f}  ({tuning[-1]['seconds']}s)")
-    best_C = max(tuning, key=lambda r: r["val_macro_f1"])["C"]
-    print(f"  best C = {best_C}")
+        row = {"C": C, "val_macro_f1": round(float(f1), 4), "seconds": round(time.time() - t0, 1)}
+        extra = ""
+        if hn_val is not None:
+            hn_fpr = float(np.mean(m.predict(hn_val["text"]) != "Neutral"))
+            row["hard_neg_val_fpr"] = round(hn_fpr, 4)
+            row["combined_score"] = round(float(f1) - 0.25 * hn_fpr, 4)
+            extra = f"  hard_neg_val FPR={hn_fpr:.3f}"
+        tuning.append(row)
+        print(f"  C={C:<6} val macro-F1={f1:.4f}{extra}  ({row['seconds']}s)")
+
+    if hn_val is not None:
+        qualifying = [r for r in tuning if r["hard_neg_val_fpr"] < 0.20]
+        if qualifying:
+            best_C = max(qualifying, key=lambda r: r["val_macro_f1"])["C"]
+            selection_rule = "best val_macro_f1 among C with hard_neg_val FPR < 20%"
+        else:
+            best_C = max(tuning, key=lambda r: r["combined_score"])["C"]
+            selection_rule = "no C kept hard_neg_val FPR under 20%; used max(val_macro_f1 - 0.25*FPR)"
+        print(f"  best C = {best_C}  [{selection_rule}]")
+    else:
+        best_C = max(tuning, key=lambda r: r["val_macro_f1"])["C"]
+        selection_rule = "best val_macro_f1"
+        print(f"  best C = {best_C}")
 
     # 2) final model on train with the best C, then (v2) a calibrator fitted on val; evaluated once on test
-    pipe = build_pipeline(best_C).fit(train["text"], train["label"])
+    pipe = build_pipeline(best_C, class_weight=weights).fit(train["text"], train["label"])
     calibrator = None
     if calibration:
         calibrator = fit_calibrator(pipe, val["text"], val["label"], calibration.get("method", "sigmoid"))
@@ -232,18 +360,21 @@ def run_config(name: str, exclude: list[str], data_dir: Path, version: str, comp
     model = {
         "pipeline": pipe,
         "calibrator": calibrator,
-        "meta": {"name": "svm-tfidf", "version": version, "dataset_version": version,
+        "meta": {"name": "svm-tfidf", "version": version, "dataset_version": dataset_version,
                  "taxonomy_version": tax["version"], "config": name, "labels": labels,
-                 "low_confidence_threshold": threshold, "sklearn_version": sklearn.__version__},
+                 "class_weights": weights, "low_confidence_threshold": threshold,
+                 "sklearn_version": sklearn.__version__},
     }
     pred, proba, _, classes = predict_with_confidence(model, test["text"])
     result = {
         "config": name,
-        "dataset": version,
+        "dataset": dataset_version,
         "excluded_sources": exclude,
         "rows": {"train": len(train), "val": len(val), "test": len(test)},
         "labels": labels,
+        "class_weights": weights,
         "tuning": tuning,
+        "c_selection_rule": selection_rule,
         "best_C": best_C,
         "calibration": calibration,
         "sklearn_version": sklearn.__version__,
@@ -258,11 +389,40 @@ def run_config(name: str, exclude: list[str], data_dir: Path, version: str, comp
     if proba is not None:
         result["calibration_quality"] = calibration_report(test["label"], pred, proba, classes, threshold)
 
-    # 3) hard negatives: casual profanity that should NOT be flagged (held-out part only in v2)
-    hn_path = data_dir / "hard_negatives.csv"
-    hn = read(hn_path) if hn_path.exists() else None
-    if hn is not None:
-        result["hard_negatives"] = false_alarms(model, hn)
+    # 3) hard negatives: the full set by default; with --class-weight sqrt, hard_neg_test only
+    #    (hard_neg_val was spent on C selection above, so it is no longer a fair held-out measure)
+    if hn_report is not None:
+        result["hard_negatives"] = false_alarms(model, hn_report)
+        if hn_full is None:
+            result["hard_negatives"]["note"] = ("held-out half of hard_negatives.csv; the other half "
+                                                "(hard_neg_val) was used above to help pick C")
+
+    # 3b) --class-weight sqrt only: per-class decision thresholds, tuned on val, to further
+    #     suppress false positives
+    if calibrator is not None and hn_val is not None:
+        val_labels, val_proba, _, _ = predict_with_confidence(model, val["text"])
+        thresholds = tune_thresholds(val["label"], val_proba, classes)
+        val_tuned = apply_thresholds(val_proba, classes, thresholds)
+        hn_test_raw, hn_test_proba, _, _ = predict_with_confidence(model, hn_test["text"])
+        hn_test_tuned = apply_thresholds(hn_test_proba, classes, thresholds)
+        result["threshold_tuning"] = {
+            "thresholds": thresholds,
+            "val": {
+                "raw_macro_f1": round(float(f1_score(val["label"], val_labels, labels=labels,
+                                                     average="macro", zero_division=0)), 4),
+                "tuned_macro_f1": round(float(f1_score(val["label"], val_tuned, labels=labels,
+                                                       average="macro", zero_division=0)), 4),
+                "raw_report": classification_report(val["label"], val_labels, labels=labels,
+                                                    output_dict=True, zero_division=0),
+                "tuned_report": classification_report(val["label"], val_tuned, labels=labels,
+                                                      output_dict=True, zero_division=0),
+            },
+            "hard_neg_test": {
+                "rows": int(len(hn_test)),
+                "raw_false_alarm_rate": round(float(np.mean(hn_test_raw != "Neutral")), 4),
+                "tuned_false_alarm_rate": round(float(np.mean(hn_test_tuned != "Neutral")), 4),
+            },
+        }
 
     # 4) the earlier model on the SAME test and hard-negative rows (fair before/after comparison)
     prev_path = ROOT / "models" / f"svm_{compare}_{name}.joblib" if compare else None
@@ -275,7 +435,7 @@ def run_config(name: str, exclude: list[str], data_dir: Path, version: str, comp
                                                   average="macro", zero_division=0)), 4),
             "test_report": classification_report(test["label"], prev_pred, labels=labels,
                                                  output_dict=True, zero_division=0),
-            "hard_negatives": false_alarms(prev, hn) if hn is not None else None,
+            "hard_negatives": false_alarms(prev, hn_report) if hn_report is not None else None,
         }
     elif prev_path is not None and compare != version:
         print(f"  (no comparison: {prev_path.name} not found)")
@@ -294,12 +454,20 @@ def run_config(name: str, exclude: list[str], data_dir: Path, version: str, comp
 def to_markdown(r: dict) -> str:
     L = r["labels"]
     rep = r["test_report"]
+    weights = r.get("class_weights", "balanced")
+    if isinstance(weights, dict):
+        weight_desc = "class_weight (sqrt-dampened balanced) = {" + \
+            ", ".join(f"{c}={w:.2f}" for c, w in weights.items()) + "}"
+        c_desc = f"C={r['best_C']} ({r.get('c_selection_rule', 'chosen on val')})"
+    else:
+        weight_desc = f"class_weight={weights}"
+        c_desc = f"C={r['best_C']} (chosen on val)"
     md = [
         f"# SVM + TF-IDF baseline — dataset {r['dataset']}, config `{r['config']}`",
         "",
         f"Excluded sources: {', '.join(r['excluded_sources']) or 'none'}. "
         f"Rows: train {r['rows']['train']:,}, val {r['rows']['val']:,}, test {r['rows']['test']:,}.",
-        f"Features: word 1-2 grams + char 2-5 grams (TF-IDF). Model: LinearSVC, class_weight=balanced, C={r['best_C']} (chosen on val)"
+        f"Features: word 1-2 grams + char 2-5 grams (TF-IDF). Model: LinearSVC, {weight_desc}, {c_desc}"
         + (f". Probabilities: CalibratedClassifierCV (method={r['calibration']['method']}) fitted on val "
            "on top of the frozen SVM; labels still come from the SVM." if r.get("calibration") else "."),
         "",
@@ -327,8 +495,10 @@ def to_markdown(r: dict) -> str:
     md += [f"| {s} | {g['rows']:,} | {g['macro_f1']} |" for s, g in r["by_source"].items()]
     if "hard_negatives" in r:
         h = r["hard_negatives"]
+        note = f" {h['note']}." if "note" in h else ""
         md += ["", "## Hard negatives (casual profanity, should stay Neutral)", "",
-               f"{h['rows']:,} held-out rows. False-alarm rate: **{h['false_alarm_rate']:.1%}**. Predicted: {h['predicted']}"]
+               f"{h['rows']:,} held-out rows. False-alarm rate: **{h['false_alarm_rate']:.1%}**. "
+               f"Predicted: {h['predicted']}{note}"]
     if "calibration_quality" in r:
         q = r["calibration_quality"]
         lc = q["low_confidence"]
@@ -340,6 +510,19 @@ def to_markdown(r: dict) -> str:
                f"| Rows below low_confidence threshold {lc['threshold']} | {lc['rows']:,} ({lc['share']:.1%}) |",
                f"| Accuracy below threshold | {lc['accuracy_below']} |",
                f"| Accuracy at or above threshold | {lc['accuracy_at_or_above']} |"]
+    if "threshold_tuning" in r:
+        tt = r["threshold_tuning"]
+        th, v, h2 = tt["thresholds"], tt["val"], tt["hard_neg_test"]
+        md += ["", "## Per-class decision thresholds (tuned on val, to suppress false positives)", "",
+               "Below its threshold, a class's prediction falls back to Neutral instead of that class.", "",
+               "| Class | Threshold |", "|---|---|"]
+        md += [f"| {c} | {t:.2f} |" for c, t in th.items()]
+        md += ["", "| Measure | Raw (argmax) | Threshold-tuned |", "|---|---|---|",
+               f"| Val macro-F1 | {v['raw_macro_f1']} | {v['tuned_macro_f1']} |"]
+        md += [f"| Val {c} F1 | {v['raw_report'][c]['f1-score']:.3f} | {v['tuned_report'][c]['f1-score']:.3f} |"
+              for c in L if c in v["raw_report"]]
+        md += [f"| Hard-neg-test false-alarm rate ({h2['rows']:,} rows) | {h2['raw_false_alarm_rate']:.1%} "
+              f"| {h2['tuned_false_alarm_rate']:.1%} |"]
     if "comparison" in r:
         c = r["comparison"]
         md += ["", f"## Comparison with `{c['model']}` on the same rows", "",
@@ -349,8 +532,15 @@ def to_markdown(r: dict) -> str:
         if c.get("hard_negatives") and "hard_negatives" in r:
             md.append(f"| Hard-negative false-alarm rate | {c['hard_negatives']['false_alarm_rate']:.1%} "
                       f"| {r['hard_negatives']['false_alarm_rate']:.1%} |")
-    md += ["", "## C tuning on validation", "", "| C | Val macro-F1 | Seconds |", "|---|---|---|"]
-    md += [f"| {t['C']} | {t['val_macro_f1']} | {t['seconds']} |" for t in r["tuning"]]
+    md += ["", "## C tuning on validation", ""]
+    if r["tuning"] and "hard_neg_val_fpr" in r["tuning"][0]:
+        md += [f"Selection rule: {r.get('c_selection_rule', 'best val_macro_f1')}.", ""]
+        md += ["| C | Val macro-F1 | Hard-neg-val FPR | Combined score | Seconds |", "|---|---|---|---|---|"]
+        md += [f"| {t['C']} | {t['val_macro_f1']} | {t['hard_neg_val_fpr']:.1%} | {t['combined_score']} | {t['seconds']} |"
+              for t in r["tuning"]]
+    else:
+        md += ["| C | Val macro-F1 | Seconds |", "|---|---|---|"]
+        md += [f"| {t['C']} | {t['val_macro_f1']} | {t['seconds']} |" for t in r["tuning"]]
     md += ["", "## Top features per class (what the model relies on)", ""]
     md += [f"- **{c}**: {', '.join(f'`{w}`' for w in ws)}" for c, ws in r["top_features"].items()]
     md += ["", "## Notes for the report", "", *report_notes(r), ""]
@@ -386,13 +576,26 @@ def main():
     ap.add_argument("--configs", nargs="+", default=list(CONFIGS), choices=list(CONFIGS))
     ap.add_argument("--compare", default=None,
                     help="version of an earlier model in models/ to evaluate on the same rows ('' to skip)")
+    ap.add_argument("--tag", default="",
+                    help="suffix appended to the output version (e.g. 'sqrtcw' -> v<N>-sqrtcw), so an "
+                         "experimental run does not overwrite the plain run's models/results files")
+    ap.add_argument("--class-weight", dest="class_weight_mode", default="balanced",
+                    choices=["balanced", "sqrt"],
+                    help="'balanced' (default): plain class_weight='balanced', C chosen by val "
+                         "macro-F1 alone, the full hard_negatives.csv scored once at the end. "
+                         "'sqrt': square-root-dampened class weights, hard_negatives.csv split in "
+                         "half so C selection also checks the hard-negative false-alarm rate, and "
+                         "per-class decision thresholds tuned on val (see step 3/4/6b in this file's "
+                         "docstring, or results/svm_v6-sqrtcw_no_s1.md for the before/after numbers)")
     args = ap.parse_args()
     tax = load_taxonomy()
-    version = f"v{tax['version']}"
+    data_version = f"v{tax['version']}"
+    run_version = data_version + (f"-{args.tag}" if args.tag else "")
     if args.compare is None:
         args.compare = f"v{int(tax['version']) - 1}" if int(tax["version"]) > 1 else ""
-    data_dir = ROOT / "data" / "processed" / version
-    summary = {name: run_config(name, CONFIGS[name], data_dir, version, args.compare or None)["test_macro_f1"]
+    data_dir = ROOT / "data" / "processed" / data_version
+    summary = {name: run_config(name, CONFIGS[name], data_dir, run_version, args.compare or None,
+                                data_version, args.class_weight_mode)["test_macro_f1"]
                for name in args.configs}
     print("\nSummary (test macro-F1):", summary)
 

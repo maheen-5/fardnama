@@ -1,7 +1,7 @@
-# Transformer classifier (XLM-R) on dataset v3
+# Transformer classifier (XLM-R) on dataset v6
 
-`train_transformer.py` fine-tunes a multilingual transformer on the same v3 train/val/test split as the SVM, and
-writes a report in the same format, with a side-by-side comparison against `results/svm_v3_all.json`.
+`train_transformer.py` fine-tunes a multilingual transformer on the same v6 train/val/test split as the SVM, and
+writes a report in the same format, with a side-by-side comparison against `results/svm_v6_all.json`.
 
 | Model (`--model`) | Hugging Face id | Notes |
 |---|---|---|
@@ -25,21 +25,21 @@ Plain DistilBERT (`distilbert-base-uncased`) is English-only and cannot read Urd
 ## Running it on Kaggle (free GPU)
 
 1. Build the bundle (from `fardnama-data/`): `python transformer/make_kaggle_bundle.py`
-   → `data/kaggle/fardnama-v3.zip` (code + v3 splits + SVM v3 reports).
-2. kaggle.com → Datasets → New Dataset → upload the zip, title `fardnama-v3`, **Private**.
-3. Code → New Notebook → File → Import Notebook → `transformer/kaggle_xlmr_v3.ipynb`.
-4. Add Input → Your Datasets → `fardnama-v3`. Settings: Accelerator **GPU T4**, Internet **on**
+   → `data/kaggle/fardnama-v6.zip` (code + v6 splits + SVM v6 reports).
+2. kaggle.com → Datasets → New Dataset → upload the zip, title `fardnama-v6`, **Private**.
+3. Code → New Notebook → File → Import Notebook → `transformer/kaggle_xlmr_v6.ipynb`.
+4. Add Input → Your Datasets → `fardnama-v6`. Settings: Accelerator **GPU T4**, Internet **on**
    (a phone-verified account is needed for both).
 5. Save Version → **Save & Run All**. A 2-minute smoke run goes first, then the full run (about 1–2 hours).
-6. When it finishes: open the version → Output → download `fardnama_xlmr_v3_all.zip`.
-   Put `results/*` into `fardnama-data/results/` (committed) and `models/xlmr_v3_all/` into
+6. When it finishes: open the version → Output → download `fardnama_xlmr_v6_all.zip`.
+   Put `results/*` into `fardnama-data/results/` (committed) and `models/xlmr_v6_all/` into
    `fardnama-data/models/` (gitignored).
 
 ## Output
 
 ```
-models/xlmr_v3_all/            config.json, model.safetensors, tokenizer files, fardnama_meta.json
-results/xlmr_v3_all.md|.json
+models/xlmr_v6_all/            config.json, model.safetensors, tokenizer files, fardnama_meta.json
+results/xlmr_v6_all.md|.json
 ```
 
 `fardnama_meta.json` holds the label order, the temperature and max_len. Read a saved model with
@@ -49,9 +49,9 @@ script turn logits into labels and confidence the same way.
 ## Row-by-row comparison with the SVM
 
 `compare_models.py` runs the SVM and the downloaded XLM-R model on the same test rows (on CPU, about 20–40 minutes)
-and writes `results/compare_svm_xlmr_v3_all.md`: agreement (both right / only one right / both wrong) with an exact
+and writes `results/compare_svm_xlmr_v6_all.md`: agreement (both right / only one right / both wrong) with an exact
 McNemar test, scores per language and per label, scores on code-mixed Roman Urdu/English rows, the most common
-mistakes, and example rows. Needs `models/svm_v3_all.joblib` and `models/xlmr_v3_all/`.
+mistakes, and example rows. Needs `models/svm_v6_all.joblib` and `models/xlmr_v6_all/`.
 
 ```
 py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
