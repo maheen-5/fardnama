@@ -21,6 +21,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    Boolean,
     UniqueConstraint,
     event,
     inspect,
@@ -136,6 +137,20 @@ class ResultObjectRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     __table_args__ = (Index("ix_result_subject_kind", "case_id", "subject_id", "kind"),)
+
+
+class CaseSeverityRow(Base):
+    """Latest severity level of a case. The rationale is not here: it is an encrypted result."""
+
+    __tablename__ = "case_severity"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.case_id"), primary_key=True)
+    level: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    status: Mapped[str] = mapped_column(String(16))
+    provisional: Mapped[bool] = mapped_column(Boolean, default=False)
+    possible_level: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    rules_version: Mapped[str] = mapped_column(String(8))
+    updated_ms: Mapped[int] = mapped_column(BigInteger)
 
 
 # ---- Append-only guards (ORM level) ---------------------------------------------------------

@@ -25,6 +25,28 @@ root helper and tests for the report's core edge cases.
 The upload endpoint is `POST /api/evidence/upload` and accepts multipart fields:
 - `file`: evidence file
 - `consent`: `true` (explicit consent is required)
+- `case_id` (optional): add the evidence to an existing case. Omit it to start a new case.
+
+An upload runs the evidence pipeline: the original and its working copy are stored **encrypted**,
+INGEST, COPY and STORE are recorded in the custody ledger, and for images the OCR, CLASSIFY and
+FORENSICS stages follow. Severity is then assessed for the case and the Merkle root is recorded.
+The response keeps the earlier fields (`evidence_id`, `filename`, `size_bytes`, `sha256`,
+`ocr_status`, `extracted_text`) and adds `case_id`, `sha256_copy`, `classification`, `forensics`,
+`severity` and `ledger` (`events`, `root`, `verified`). If the classifier model is not installed the
+upload still succeeds and `classification.status` is `unavailable` (no CLASSIFY event is recorded).
+
+### What the server needs (`app/runtime.py`)
+
+| Setting | Purpose |
+|---------|---------|
+| `DATABASE_URL` | the database (PostgreSQL in deployment) |
+| `FARDNAMA_KEK_FILE` | the master key file (default `/run/secrets/fardnama_kek`) |
+| `STORAGE_BACKEND=ipfs` or `IPFS_API_URL` | store ciphertext on the private IPFS node; otherwise local files in `FARDNAMA_UPLOAD_DIR` |
+
+With `APP_ENV=development` (the default) a missing database or key falls back to local files under
+`data/` (`dev.sqlite3`, `dev_kek.hex`), which Git ignores. The development key is **not secret**; never
+use it for real evidence. Outside development nothing is invented: if a setting is missing the
+evidence endpoints answer 503.
 
 Allowed extensions are configured in `app/api/evidence.py`. Change them only if the SRS/team decision supports it.
 
@@ -62,12 +84,13 @@ extension). A missing Tesseract is no longer reported this way.
 
 | Code | Meaning |
 |------|---------|
-| 201 | Stored unchanged, SHA-256 returned, OCR done (images) |
+| 201 | Stored encrypted and recorded in the ledger, SHA-256 returned, OCR done (images) |
 | 400 | Consent not given, empty file, or image cannot be decoded |
-| 413 | File larger than 10 MB |
+| 404 | `case_id` given but no such case |
+| 413 | File larger than 10 MB, or image over the pixel limit |
 | 415 | File extension not allowed |
-| 422 | Missing form field (`file` or `consent`) |
-| 503 | OCR unavailable on the server (Tesseract missing/misconfigured) |
+| 422 | Missing form field (`file` or `consent`), or `case_id` is not a valid UUID |
+| 503 | OCR unavailable (Tesseract missing/misconfigured), or the server has no database, key or storage configured |
 
 ## Merkle tree (Final-1: ADR-001 section 6)
 
@@ -176,5 +199,7 @@ Not yet wired into the upload API; recording CIDs in PostgreSQL is a separate Fi
   also runs the concurrent-writers test. Demo: `python demo/demo_case_flow.py` (set `DATABASE_URL`
   and `IPFS_API_URL` to use real PostgreSQL and IPFS).
 
-Not yet wired into the upload endpoint or protected by login; a migration tool (Alembic) can replace
-`init_db` later.
+The upload endpoint now uses this pipeline (see the top of this file). It is not protected by login yet;
+a migration tool (Alembic) can replace `init_db` later. If a stage fails after the files were stored,
+the database changes are rolled back, but the ciphertext already saved in storage stays as an orphan
+(it cannot be decrypted because the case key is rolled back with it).

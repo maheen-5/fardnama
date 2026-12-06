@@ -165,6 +165,10 @@ class CaseLedger:
         return [e for e in self.events_for_case(case_id) if e.evidence_id == subject_id]
 
     # ---- roots and anchors --------------------------------------------------------------
+    def commitment_for(self, case_id: str) -> bytes:
+        """The case commitment H(case_id || salt): the only case identifier put on the chain."""
+        return bytes(self._case(case_id).case_commitment)
+
     def root_history(self, case_id: str) -> RootHistory:
         return self._history(self._case(case_id))
 

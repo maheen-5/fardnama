@@ -1,0 +1,17 @@
+{
+  "name": "fardnama-blockchain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EvidenceRegistry smart contract for FardNama (Section 3: blockchain anchoring)",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "export-artifact": "hardhat run scripts/export-artifact.js"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^6.1.0",
+    "hardhat": "^2.26.0"
+  }
+}
