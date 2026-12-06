@@ -1,4 +1,3 @@
-
 """Evidence upload endpoint for the FardNama core pipeline."""
 from __future__ import annotations
 
@@ -16,6 +15,7 @@ from app.services.case_service import CaseNotFoundError, normalise_id
 from app.services.classification import classify_text
 from app.services.classifier_model import ClassifierUnavailable
 from app.services.evidence_pipeline import EvidencePipeline, make_working_copy
+from app.services.file_signature import signature_matches
 from app.services.forensics_pipeline import analyse_image, ela_panel_png
 from app.services.hashing import sha256_bytes
 from app.services.ocr import extract_text_from_image_bytes
@@ -107,6 +107,13 @@ async def upload_evidence(
             detail=(
                 f"File exceeds the {MAX_UPLOAD_BYTES}-byte upload limit."
             ),
+        )
+
+    # A document must really be what its extension says (images are decoded further down).
+    if extension not in IMAGE_EXTENSIONS and not signature_matches(extension, content):
+        raise HTTPException(
+            status_code=400,
+            detail="The file content does not match its extension.",
         )
 
     # Hash the exact uploaded bytes before OCR or any other processing.
