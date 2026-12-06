@@ -3,14 +3,17 @@
 # This file holds only what the code needs. Per-source label mappings live in mappings/*.csv.
 # Change a rule here -> bump `version` -> rebuild the dataset as the matching data/processed/v<version>/.
 
-version: 2
+version: 3
 # Label "None" was renamed to "Neutral" on 2026-10-18: pandas reads the text None in a CSV as a missing value.
 # v2 (2026-11-29): half of the hard-negative set moves into training as Neutral (see hard_negative_sets),
 #                  and a probability calibrator is added on top of the SVM (see baseline.calibration).
 #                  The train/val/test split of every other row is identical to v1, so v1 and v2 test
 #                  results can be compared directly.
 #                  To rebuild v1 exactly: set version: 1 and train_fraction: 0, and remove baseline.calibration.
-last_updated: "2026-11-29"
+# v3 (2026-12-03): Threat data added (s9 Urdu, s10 English, s11 Roman Urdu, AI-assisted, train only).
+#                  Every text that was in v2 keeps its v2 split (baseline.split.freeze_from), so the
+#                  v2 test rows are still in the v3 test set and v2/v3 can be compared on them.
+last_updated: "2026-12-03"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
 # Section 1 — the five target categories. Scripts must reject any label not listed here
@@ -65,6 +68,10 @@ baseline:
     stratify_on: [label, language]
     ratios: {train: 0.8, val: 0.1, test: 0.1}
     seed: 42
+    # v3: texts already in this earlier version keep their split there. New rows follow their
+    # source's split_policy: train_only, test_only, published (the source's own train file ->
+    # train, its test file -> val/test half and half), or stratified (default, the ratios above).
+    freeze_from: v2
   dedupe:
     within_source: done
     cross_source: done      # harmonize/merge_split.py; 0 duplicates found across sources in v1
@@ -112,6 +119,30 @@ sources:
     name: "Untitled source (dzgzp4d7)"
     status: excluded
     reason: "Link unresolved."
+  - id: s9_amjad_threat
+    name: "Amjad et al. (2021), Urdu Threatening Tweets, FIRE 2022 (GitHub MaazAmjad)"
+    language: urdu_script
+    status: used
+    mapping_file: mappings/s9_amjad_threat.csv
+    license: "Free to use; cite Amjad et al. (2021), IEEE Access 9:128302-128313"
+    split_policy: published         # train.csv -> train; test_labeled.csv -> val/test
+    notes: "Mostly political group threats; some labels look loose. 50-row review pending."
+  - id: s10_jigsaw_threat
+    name: "Jigsaw Toxic Comment Classification (Kaggle), threat=1 rows only"
+    language: english
+    status: used
+    mapping_file: mappings/s10_jigsaw_threat.csv
+    license: "Labels CC0; comment text CC-BY-SA 3.0 (Wikipedia)"
+    split_policy: published         # train.csv -> train; test.csv + test_labels.csv -> val/test
+  - id: s11_roman_translit
+    name: "FardNama Roman Urdu set: s9 and Jigsaw TRAIN rows, transliterated/translated with an AI tool"
+    language: roman_urdu
+    status: used
+    synthetic: true
+    mapping_file: mappings/s11_roman_translit.csv
+    license: "Derived from s9 and Jigsaw; same terms. AI assistance disclosed in Form 13."
+    split_policy: train_only        # never in val or test: machine-made text must not be evaluated on
+    notes: "Jigsaw labels rebuilt from the original flags in input.csv meta, not from its label column."
 
 # Section 6 — open decisions. Scripts should not assume an answer until these are filled in.
 open_decisions:

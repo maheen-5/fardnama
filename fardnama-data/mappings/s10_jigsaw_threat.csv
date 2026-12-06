@@ -1,0 +1,2 @@
+original_label,meaning,target_label,note
+threat,Jigsaw threat=1,Threat,"only threat=1 rows are loaded; other Jigsaw rows are not used (S3 covers English)"
