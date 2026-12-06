@@ -3,7 +3,7 @@
 # This file holds only what the code needs. Per-source label mappings live in mappings/*.csv.
 # Change a rule here -> bump `version` -> rebuild the dataset as the matching data/processed/v<version>/.
 
-version: 5
+version: 6
 # Label "None" was renamed to "Neutral" on 2026-10-18: pandas reads the text None in a CSV as a missing value.
 # v2 (2026-11-29): half of the hard-negative set moves into training as Neutral (see hard_negative_sets),
 #                  and a probability calibrator is added on top of the SVM (see baseline.calibration).
@@ -18,6 +18,12 @@ version: 5
 # v5 (2026-12-06): the team's hand relabels of 198 s9/s4 rows under taxonomy v1.1 (overrides/s9_relabel.csv,
 #                  overrides/s4_relabel.csv, applied in load_s9.py and load_s4.py; traced by override_<label>
 #                  original labels). Split policies are unchanged (s9 published split, freeze_from v2).
+# v6 (2026-12-06): Threat fixes. (1) s9 Threat re-annotation: the team reviewed 300 s9 rows (picked by a
+#                  cross-validated SVM that disagreed with the label) under taxonomy v1.1 and changed 223;
+#                  they are appended to overrides/s9_relabel.csv (323 rows in all). Override texts are now
+#                  matched after normalize_text(). (2) s12 added: Civil Comments (CC0), English, 3,000 Threat
+#                  (threat >= 0.5, 4+ annotators), 3,000 Neutral, plus AMBIGUOUS rows (0.3 <= threat < 0.5)
+#                  that are held out. s12 follows the default stratified split policy.
 last_updated: "2026-12-03"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
@@ -139,6 +145,13 @@ sources:
     mapping_file: mappings/s10_jigsaw_threat.csv
     license: "Labels CC0; comment text CC-BY-SA 3.0 (Wikipedia)"
     split_policy: published         # train.csv -> train; test.csv + test_labels.csv -> val/test
+  - id: s12_civil_comments
+    name: "Civil Comments (Kaggle jigsaw-unintended-bias-in-toxicity-classification), English"
+    language: english
+    status: used
+    mapping_file: mappings/s12_civil_comments.csv
+    license: "CC0 (Civil Comments data release)"
+    notes: "Threat = threat >= 0.5 and toxicity_annotator_count >= 4 (seed-42 sample of at most 3000); AMBIGUOUS = 0.3 <= threat < 0.5; Neutral = target < 0.1 and threat < 0.1 (seed-42 sample of 3000)."
   - id: s11_roman_translit
     name: "FardNama Roman Urdu set: s9 and Jigsaw TRAIN rows, transliterated/translated with an AI tool"
     language: roman_urdu

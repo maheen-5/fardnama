@@ -4,3 +4,4 @@ original_label,meaning,target_label,note
 override_Harassment,Team hand relabel to Harassment (taxonomy v1.1; overrides/s9_relabel.csv),Harassment,"v5: set by apply_overrides; traces each relabel"
 override_Hate_speech,Team hand relabel to Hate_speech (taxonomy v1.1; overrides/s9_relabel.csv),Hate_speech,"v5: set by apply_overrides; traces each relabel"
 override_Neutral,Team hand relabel to Neutral (taxonomy v1.1; overrides/s9_relabel.csv),Neutral,"v5: set by apply_overrides; traces each relabel"
+override_Threat,Team hand relabel to Threat (taxonomy v1.1; overrides/s9_relabel.csv),Threat,"v6: set by apply_overrides; traces each relabel"

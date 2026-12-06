@@ -86,7 +86,7 @@ def normalize_text(s) -> str:
 
 def apply_overrides(df: pd.DataFrame, source_id: str, filename: str) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Hand relabels (v5). overrides/<filename> has columns text, old_label, new_label; `text` is the
-    raw original_text. Matching rows get original_label "override_<new_label>", which the source's
+    original text, compared after normalize_text() on both sides (so invisible characters and spacing do not matter). Matching rows get original_label "override_<new_label>", which the source's
     mapping file maps back to <new_label>, so every relabel can be traced.
     Call BEFORE build_interim. Returns (df, overrides, stats); check_overrides() runs after it.
     Stops with an error if an override matches no row or its row does not carry old_label."""
@@ -100,8 +100,9 @@ def apply_overrides(df: pd.DataFrame, source_id: str, filename: str) -> tuple[pd
     df = df.copy()
     df["original_label"] = df["original_label"].astype(str).str.strip()
     unmatched, wrong_old = [], []
+    norm = df["original_text"].map(normalize_text)
     for r in ov.itertuples(index=False):
-        mask = df["original_text"] == r.text
+        mask = norm == normalize_text(r.text)
         if not mask.any():
             unmatched.append(r.text)
             continue
@@ -121,7 +122,7 @@ def check_overrides(df: pd.DataFrame, ov: pd.DataFrame, source_id: str, stats: d
     """After build_interim: every override must be present exactly once with its override_ label."""
     bad = []
     for r in ov.itertuples(index=False):
-        n = int(((df["original_text"] == r.text) & (df["original_label"] == f"override_{r.new_label}")).sum())
+        n = int(((df["text"] == normalize_text(r.text)) & (df["original_label"] == f"override_{r.new_label}")).sum())
         if n != 1:
             bad.append((r.text, n))
     stats["overrides_matched_once"] = int(len(ov) - len(bad))

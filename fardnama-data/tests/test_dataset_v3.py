@@ -43,8 +43,8 @@ def test_synthetic_source_is_never_tested_on():
     assert s11["split_policy"] == "train_only"
 
 
-def test_v5_freezes_the_v2_split():
-    assert TAX["version"] == 5
+def test_v6_freezes_the_v2_split():
+    assert TAX["version"] == 6
     assert TAX["baseline"]["split"]["freeze_from"] == "v2"
 
 
@@ -75,20 +75,20 @@ def test_s10_threat_takes_priority_over_identity_hate(monkeypatch):
     assert (log["threat_rows_in_test_file"], log["identity_hate_rows_in_test_file"]) == (0, 1)
 
 
-def test_v5_has_english_hate_speech_in_train_and_test():
-    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v5"
+def test_v6_has_english_hate_speech_in_train_and_test():
+    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v6"
     if not (folder / "test.csv").exists():
-        pytest.skip("data/processed/v5 not built")
+        pytest.skip("data/processed/v6 not built")
     for split in ("train", "test"):
         df = pd.read_csv(folder / f"{split}.csv", dtype=str, keep_default_na=False)
         support = ((df.label == "Hate_speech") & (df.language == "english")).sum()
         assert support > 0, split
 
 
-def test_v5_has_urdu_script_hate_speech_in_train_and_test():
-    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v5"
+def test_v6_has_urdu_script_hate_speech_in_train_and_test():
+    folder = Path(__file__).resolve().parents[1] / "data" / "processed" / "v6"
     if not (folder / "test.csv").exists():
-        pytest.skip("data/processed/v5 not built")
+        pytest.skip("data/processed/v6 not built")
     for split in ("train", "test"):
         df = pd.read_csv(folder / f"{split}.csv", dtype=str, keep_default_na=False)
         support = ((df.label == "Hate_speech") & (df.language == "urdu_script")).sum()
@@ -138,6 +138,37 @@ def test_override_files_have_only_the_documented_columns():
         ov = pd.read_csv(root / "overrides" / f"{name}_relabel.csv", dtype=str, encoding="utf-8")
         assert list(ov.columns) == ["text", "old_label", "new_label"]
         assert (ov.old_label != ov.new_label).all()
+
+
+def test_s12_is_listed_and_mapped():
+    src = next(s for s in TAX["sources"] if s["id"] == "s12_civil_comments")
+    assert src["language"] == "english" and src["status"] == "used" and "CC0" in src["license"]
+    assert src.get("split_policy", "stratified") == "stratified"
+    mapping = load_mapping("s12_civil_comments", TAX)
+    assert mapping == {"threat": "Threat", "ambiguous": "AMBIGUOUS", "neutral": "Neutral"}
+
+
+def test_v6_has_s12_rows_in_the_dataset():
+    root = Path(__file__).resolve().parents[1]
+    folder = root / "data" / "processed" / "v6"
+    if not (folder / "train.csv").exists():
+        pytest.skip("data/processed/v6 not built")
+    train = pd.read_csv(folder / "train.csv", dtype=str, keep_default_na=False)
+    s12 = train[train.source == "s12_civil_comments"]
+    assert set(s12.label) == {"Threat", "Neutral"} and set(s12.language) == {"english"}
+    assert (s12.label == "Threat").sum() > 0
+    amb = pd.read_csv(folder / "ambiguous.csv", dtype=str, keep_default_na=False)
+    assert (amb.source == "s12_civil_comments").sum() > 0
+
+
+def test_overrides_match_after_normalization(tmp_path, monkeypatch):
+    import common
+    (tmp_path / "s9_relabel.csv").write_text("text,old_label,new_label\nhate row,Threat,Neutral\n", encoding="utf-8")
+    monkeypatch.setattr(common, "OVERRIDES", tmp_path)
+    raw = pd.DataFrame({"original_text": ["hate   row  "], "original_label": ["1"], "raw_file": "t.csv"})  # extra spaces
+    df, ov, stats = common.apply_overrides(raw, "s9_amjad_threat", "s9_relabel.csv")
+    out, _ = common.build_interim(df, "s9_amjad_threat")
+    assert common.check_overrides(out, ov, "s9_amjad_threat", stats)["overrides_matched_once"] == 1
 
 
 def test_s11_mapping_turns_jigsaw_flags_into_fardnama_labels():

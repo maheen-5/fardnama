@@ -151,7 +151,7 @@ def test_main_trains_saves_and_reloads(tmp_path):
     base = tmp_path / "tiny-base"
     model.save_pretrained(base)
     tokenizer.save_pretrained(base)
-    data_dir = tmp_path / "v5"
+    data_dir = tmp_path / "v6"
     data_dir.mkdir()
     for split in ("train", "val", "test"):
         df.to_csv(data_dir / f"{split}.csv", index=False)
@@ -163,13 +163,13 @@ def test_main_trains_saves_and_reloads(tmp_path):
                    "--svm-report", str(tmp_path / "missing.json"), "--epochs", "1", "--batch-size", "8",
                    "--max-len", "16", "--latency-texts", "0", "--log-every", "1000"])
     assert result["svm_comparison"] is None and "cpu_latency" not in result
-    model_dir = out / "models" / "tiny-base_v5_all"
-    assert (out / "results" / "tiny-base_v5_all.md").exists()
+    model_dir = out / "models" / "tiny-base_v6_all"
+    assert (out / "results" / "tiny-base_v6_all.md").exists()
 
     import json
     import transformers
     meta = json.loads((model_dir / META_FILE).read_text())
-    assert meta["labels"] == LABELS and meta["dataset"] == "v5"
+    assert meta["labels"] == LABELS and meta["dataset"] == "v6"
     loaded = transformers.AutoModelForSequenceClassification.from_pretrained(model_dir)
     tok = transformers.AutoTokenizer.from_pretrained(model_dir)
     labels, _, _ = predict_with_confidence(loaded, tok, meta, ["kill maar dunga 1"])

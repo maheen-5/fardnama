@@ -1,0 +1,4 @@
+original_label,meaning,target_label,note
+threat,Civil Comments threat >= 0.5 with 4+ annotators,Threat,"seed-42 sample of at most 3000; English"
+ambiguous,Civil Comments 0.3 <= threat < 0.5,AMBIGUOUS,"held out of training; annotators partly agree"
+neutral,Civil Comments target < 0.1 and threat < 0.1,Neutral,"seed-42 sample of 3000; English"
