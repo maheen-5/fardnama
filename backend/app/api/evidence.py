@@ -12,6 +12,7 @@ from PIL import Image, UnidentifiedImageError
 
 from app.config import get_settings
 from app.runtime import Runtime, runtime_dependency
+from app.services.blockchain_gateway import anchor_case, cached_gateway
 from app.services.case_service import CaseNotFoundError, normalise_id
 from app.services.classification import classify_text
 from app.services.classifier_model import ClassifierUnavailable
@@ -170,6 +171,7 @@ async def upload_evidence(
 
         severity = SeverityService(session, pipeline).assess(case.case_id)
         root = pipeline.finish(case.case_id)
+        anchor = _anchor(session, pipeline, case.case_id)
         ledger = pipeline.verify(case.case_id)
 
     return {
@@ -193,8 +195,35 @@ async def upload_evidence(
             "root": root.root.hex(),
             "verified": bool(ledger.ok),
         },
+        "anchor": anchor,
         "message": "Evidence stored encrypted and recorded in the custody ledger.",
     }
+
+
+def _anchor(session, pipeline: EvidencePipeline, case_id: str) -> dict:
+    """Anchor the case's roots on the chain; a failure never fails the upload.
+
+    Runs in a SAVEPOINT, so a failure rolls back only the anchoring and the evidence and custody
+    events are still committed. The root stays unanchored ("pending") and a later ``anchor_case``
+    call picks it up (it is idempotent).
+    """
+    try:
+        gateway = cached_gateway()
+    except Exception as exc:  # bad configuration or web3 missing: retried on the next upload
+        logger.error("Anchoring gateway unavailable; the root stays pending: %s", exc)
+        return {"status": "pending"}
+    if gateway is None:
+        return {"status": "disabled"}
+    try:
+        with session.begin_nested():
+            outcomes = anchor_case(pipeline.ledger, gateway, case_id)
+    except Exception as exc:  # GatewayError, web3/connection errors, anything else
+        logger.error("Anchoring failed; the root stays pending: %s", exc)
+        return {"status": "pending"}
+    if not outcomes:
+        return {"status": "pending"}
+    last = outcomes[-1]
+    return {"status": "anchored", "tx_hash": last.tx_hash, "block_number": last.block_number}
 
 
 def _classify(pipeline: EvidencePipeline, case_id: str, evidence_id: str, text) -> dict:
