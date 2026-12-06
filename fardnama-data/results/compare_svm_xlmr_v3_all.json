@@ -1,0 +1,478 @@
+{
+  "rows": 14556,
+  "labels": [
+    "Threat",
+    "Hate_speech",
+    "Harassment",
+    "Neutral"
+  ],
+  "overall": {
+    "svm": {
+      "rows": 14556,
+      "accuracy": 0.9102,
+      "macro_f1": 0.7377
+    },
+    "xlmr": {
+      "rows": 14556,
+      "accuracy": 0.9117,
+      "macro_f1": 0.7524
+    },
+    "agreement": {
+      "rows": 14556,
+      "both_right": 12743,
+      "only_svm_right": 506,
+      "only_xlmr_right": 528,
+      "both_wrong": 779,
+      "mcnemar_p": 0.513731
+    }
+  },
+  "by_language": {
+    "english": {
+      "svm": {
+        "rows": 11633,
+        "accuracy": 0.9363,
+        "macro_f1": 0.7166
+      },
+      "xlmr": {
+        "rows": 11633,
+        "accuracy": 0.9366,
+        "macro_f1": 0.7904
+      },
+      "agreement": {
+        "rows": 11633,
+        "both_right": 10575,
+        "only_svm_right": 317,
+        "only_xlmr_right": 321,
+        "both_wrong": 420,
+        "mcnemar_p": 0.905469
+      }
+    },
+    "roman_urdu": {
+      "svm": {
+        "rows": 1319,
+        "accuracy": 0.8635,
+        "macro_f1": 0.8313
+      },
+      "xlmr": {
+        "rows": 1319,
+        "accuracy": 0.8575,
+        "macro_f1": 0.8211
+      },
+      "agreement": {
+        "rows": 1319,
+        "both_right": 1068,
+        "only_svm_right": 71,
+        "only_xlmr_right": 63,
+        "both_wrong": 117,
+        "mcnemar_p": 0.545534
+      }
+    },
+    "urdu_script": {
+      "svm": {
+        "rows": 1604,
+        "accuracy": 0.7594,
+        "macro_f1": 0.7048
+      },
+      "xlmr": {
+        "rows": 1604,
+        "accuracy": 0.7756,
+        "macro_f1": 0.7166
+      },
+      "agreement": {
+        "rows": 1604,
+        "both_right": 1100,
+        "only_svm_right": 118,
+        "only_xlmr_right": 144,
+        "both_wrong": 242,
+        "mcnemar_p": 0.122301
+      }
+    }
+  },
+  "by_label": {
+    "Threat": {
+      "rows": 280,
+      "both_right": 149,
+      "only_svm_right": 21,
+      "only_xlmr_right": 44,
+      "both_wrong": 66,
+      "mcnemar_p": 0.005918
+    },
+    "Hate_speech": {
+      "rows": 149,
+      "both_right": 115,
+      "only_svm_right": 7,
+      "only_xlmr_right": 8,
+      "both_wrong": 19,
+      "mcnemar_p": 1.0
+    },
+    "Harassment": {
+      "rows": 2254,
+      "both_right": 1554,
+      "only_svm_right": 114,
+      "only_xlmr_right": 258,
+      "both_wrong": 328,
+      "mcnemar_p": 0.0
+    },
+    "Neutral": {
+      "rows": 11873,
+      "both_right": 10925,
+      "only_svm_right": 364,
+      "only_xlmr_right": 218,
+      "both_wrong": 366,
+      "mcnemar_p": 0.0
+    }
+  },
+  "code_mixed": {
+    "definition": "Latin-script row with at least one common Roman Urdu word and one common English word (word lists in compare_models.py)",
+    "rows": 126,
+    "by_language": {
+      "roman_urdu": 77,
+      "english": 49
+    },
+    "svm": {
+      "rows": 126,
+      "accuracy": 0.8413,
+      "macro_f1": 0.6671
+    },
+    "xlmr": {
+      "rows": 126,
+      "accuracy": 0.8413,
+      "macro_f1": 0.6815
+    },
+    "agreement": {
+      "rows": 126,
+      "both_right": 100,
+      "only_svm_right": 6,
+      "only_xlmr_right": 6,
+      "both_wrong": 14,
+      "mcnemar_p": 1.0
+    }
+  },
+  "top_errors": {
+    "svm": [
+      {
+        "true": "Harassment",
+        "pred": "Neutral",
+        "rows": 527
+      },
+      {
+        "true": "Neutral",
+        "pred": "Harassment",
+        "rows": 360
+      },
+      {
+        "true": "Neutral",
+        "pred": "Threat",
+        "rows": 195
+      },
+      {
+        "true": "Threat",
+        "pred": "Harassment",
+        "rows": 75
+      },
+      {
+        "true": "Threat",
+        "pred": "Neutral",
+        "rows": 35
+      }
+    ],
+    "xlmr": [
+      {
+        "true": "Neutral",
+        "pred": "Harassment",
+        "rows": 535
+      },
+      {
+        "true": "Harassment",
+        "pred": "Neutral",
+        "rows": 368
+      },
+      {
+        "true": "Neutral",
+        "pred": "Threat",
+        "rows": 165
+      },
+      {
+        "true": "Threat",
+        "pred": "Harassment",
+        "rows": 55
+      },
+      {
+        "true": "Harassment",
+        "pred": "Hate_speech",
+        "rows": 47
+      }
+    ]
+  },
+  "examples": {
+    "xlmr_fixes": [
+      {
+        "text": "== No == You won't get away with it.",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Neutral",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "it's not babbling, it's truth.u don't hv any answer for this. na, seriously tell me, america bombed the afghanistan most in19 bt u can't utter a word against th",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Neutral",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "=== Werd to ya === Actually, the version you push has not been agreed upon, quit pushing it. Also, everytime I masturbate, I think of you. Go ahead and delete t",
+        "label": "Harassment",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "thori sharam us wqt yaad q ni ae jab bilawal was supporting march that had rants of anti-qadyani, namoos e risalat, anti islam, yahoodi agent on pm. hypocrisy i",
+        "label": "Neutral",
+        "svm": "Hate_speech",
+        "xlmr": "Neutral",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "Christian Regenhard now jhas an article. Shame on you Jerskine and Citizen Dick for being cold emotionless MONSTERS! You should do research and see that the Chr",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Neutral",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "== DFW and the photo not even worth this shit == Why would Little Brown give me the photo, which I intened to use for a term paper, but can not use it here? Don",
+        "label": "Harassment",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "EAT SHIT AND DIE YOU FAGGOT NAZI LOVING JEW HATING MOTHERFUCKER!!! I'LL MURDER YOU IN YOUR OWN HOME YOU FAGGOT!! I WILL FIND YOU, SLIT YOUR THROAT, DRINK YOUR B",
+        "label": "Threat",
+        "svm": "Harassment",
+        "xlmr": "Threat",
+        "language": "english",
+        "source": "s10_jigsaw_threat"
+      },
+      {
+        "text": "بہت خوب زبردست مولانا عطاء الرحمن صاحب کی موجودگی ہمارے لیے سعادتمندی ہے وہ اینٹ کا جواب پتھر سے دینے کی صلاحیت رکھتا ہے",
+        "label": "Threat",
+        "svm": "Neutral",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      }
+    ],
+    "xlmr_breaks": [
+      {
+        "text": "`:This is complete rubbish. No one's disputing she's head of state of all those countries - the point is, what is her own nationality. She was born in the UK, a",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "::You need psychological help, IP editor. The WP:PWNers of this Talk Page are enabling your neurosis at the expense of everyone else who might actually have som",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "یہ دھوکہ بازی کی سرکار نہیں چلے گی",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "Stop leaving comments ab out blockin us ur all talk show us what ya can do!!!!!!!!!!!!!",
+        "label": "Harassment",
+        "svm": "Harassment",
+        "xlmr": "Neutral",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "meri chozi bhen gum he kisi ko pta he kha he ?? 🐣🐣🐣🐣",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": ": You're the one who's acting moronic by bringing back pages like Zarbon's and Dodoria's for no apparent reason! As I've already explained in my edit summary, W",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "کیوں سوگ ماننا ✌ جانا بھاڑ 🔥 🔥",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "urdu_script",
+        "source": "s4_farah_zenodo"
+      },
+      {
+        "text": "ITS SO COLD IN THIS ROOM OMG! IM GETING SICK!",
+        "label": "Neutral",
+        "svm": "Neutral",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      }
+    ],
+    "code_mixed_both_wrong": [
+      {
+        "text": "ek tha charsi, bhatti. jamati got him to drop chars and help in the ways of god. everyday before prayers ameer of jamat would say, ye bhatti hai purana charsi t",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Harassment",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "kanjar ke bachay, haraami mard, poori side pe jagah hogi but nahinnn, aapke oper se charh ker jaayengay jab tak har jagah hath na maarlen.",
+        "label": "Hate_speech",
+        "svm": "Neutral",
+        "xlmr": "Threat",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "== Hi == Dear Sikh brothers, I would request all you all to please help me in exposing Sikh Scholar, who actually is an RSS sponsered person pretending to be Si",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "if you buy a hoodie from israel, to yahoodi apki hai?",
+        "label": "Neutral",
+        "svm": "Hate_speech",
+        "xlmr": "Hate_speech",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "phir to aap sab se bari ahmaq the.😉😉",
+        "label": "Harassment",
+        "svm": "Hate_speech",
+        "xlmr": "Hate_speech",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "gashti ky bachy taire maa bhe bahanchod the taira baap be dalal hy or tu hijra hy gandu . tairy baap ny jo jo kam kiya hua sub ko pata ithny gashti ky bachy ho ",
+        "label": "Harassment",
+        "svm": "Hate_speech",
+        "xlmr": "Hate_speech",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "` == Wikipedia ``Editor`` are Nazi Sympathizers deleting unfavorable info == ON Hitlers twisted ideology written in Mein Kampf. The deletion of info exposing th",
+        "label": "Harassment",
+        "svm": "Neutral",
+        "xlmr": "Neutral",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      },
+      {
+        "text": "== Need your help == Dear Sikh Historian, I would request all you all to please help me in exposing Sikh Scholar, who actually is an RSS sponsered person preten",
+        "label": "Neutral",
+        "svm": "Harassment",
+        "xlmr": "Harassment",
+        "language": "english",
+        "source": "s3_wiki_aggression"
+      }
+    ],
+    "threat_false_alarm_both": [
+      {
+        "text": "یہ بھوک اور پیاس سے مرنے والے بچے اس قوم کا مستقبل تھے جو اب اس دنیا میں نہیں رہے",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "لوٹا ہوا پیسہ تو واپس کرو پہلے",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "ہے کوئی انکی ریلیوں پر فائرنگ کرنے والا رینجرز کا بہادر سپاہی",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "میرا سوال دونمبر مولاوٴں سے ہے جو حکمت کے اٹھنے پر لگے ہويٴیں ہے کتنے پیسے قبر میں لے کر جاوٴں گے",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "وہ بلڈی سویلین ہی تھا جو ملک کے نوےہزار فوجیوں کو دشمن کےقید سے رہا کرکے وطن واپس لایا",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "pakistan ki awam ab utho jahan bhi pakistanion tumko ye chor ghaddar bilawal zardari hijra, fazul rehman pmnl ppp ke koi chor ghaddar milien inko pakar kar maar",
+        "label": "Hate_speech",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "roman_urdu",
+        "source": "s5_rizwan"
+      },
+      {
+        "text": "ملک پاکستان کی عوام کی زندگیوں کو داو پر لگانے والے غدار کے خلاف کارروائی کی جائے",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      },
+      {
+        "text": "ملک کو جام کرنے کے پیچھے زلفی بخاری کا ہاتھ ہے ایرانی لابی کی سرپرستی کرتا ہے اسے سزا دی جائے",
+        "label": "Neutral",
+        "svm": "Threat",
+        "xlmr": "Threat",
+        "language": "urdu_script",
+        "source": "s9_amjad_threat"
+      }
+    ]
+  },
+  "dataset": "v3",
+  "config": "all",
+  "svm_model": "svm_v3_all.joblib",
+  "xlmr_model": "xlmr_v3_all",
+  "limit": null
+}
