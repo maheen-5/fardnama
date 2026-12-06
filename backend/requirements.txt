@@ -10,3 +10,4 @@ cryptography>=42.0
 sqlalchemy>=2.0,<3.0
 psycopg[binary]>=3.1
 reportlab>=4.0,<6.0
+web3[tester]>=7.0,<9

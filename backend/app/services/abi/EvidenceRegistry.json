@@ -1,0 +1,384 @@
+{
+  "contractName": "EvidenceRegistry",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "EventCountMustBePositive",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint64",
+          "name": "previous",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "given",
+          "type": "uint64"
+        }
+      ],
+      "name": "EventCountMustIncrease",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NoSuchAnchor",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotAnchorer",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotOwner",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "RootAlreadyAnchored",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroAddress",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroCommitment",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroRoot",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "AnchorerChanged",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousOwner",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "OwnershipTransferred",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "eventCount",
+          "type": "uint64"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "name": "RootAnchored",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        }
+      ],
+      "name": "anchorCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "eventCount",
+          "type": "uint64"
+        }
+      ],
+      "name": "anchorRoot",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "name": "getAnchor",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "eventCount",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "blockNumber",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        }
+      ],
+      "name": "indexOf",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "found",
+          "type": "bool"
+        },
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        }
+      ],
+      "name": "isAnchored",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "isAnchorer",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        }
+      ],
+      "name": "latestAnchor",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "eventCount",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "blockNumber",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "setAnchorer",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "transferOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x608060405234801561001057600080fd5b50600080546001600160a01b031916339081178255808252600160208190526040808420805460ff1916909217909155519091907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0908290a36040516001815233907f7c37eae5c42f7cb712fff6c66cc5fc0b4ae053a1a90cdbaccfe4ea18d61eabfe9060200160405180910390a2610944806100ae6000396000f3fe608060405234801561001057600080fd5b506004361061009e5760003560e01c8063b2b8e20e11610066578063b2b8e20e1461015a578063b629d6fd1461019d578063c20137fb146101e7578063ec8fbb3f14610211578063f2fde38b1461022657600080fd5b80634cad6a99146100a35780637581e755146100d65780638da5cb5b146100e95780638eaaf6e3146101145780639e56ae9d14610147575b600080fd5b6100c36100b13660046107c1565b60009081526002602052604090205490565b6040519081526020015b60405180910390f35b6100c36100e43660046107da565b610239565b6000546100fc906001600160a01b031681565b6040516001600160a01b0390911681526020016100cd565b61013761012236600461083c565b60016020526000908152604090205460ff1681565b60405190151581526020016100cd565b61013761015536600461085e565b6104c4565b61016d61016836600461085e565b6104e7565b6040805194855267ffffffffffffffff9384166020860152918316918401919091521660608201526080016100cd565b6101b06101ab3660046107c1565b610579565b60408051958652602086019490945267ffffffffffffffff928316938501939093528116606084015216608082015260a0016100cd565b6101fa6101f536600461085e565b61061a565b6040805192151583526020830191909152016100cd565b61022461021f366004610880565b610663565b005b61022461023436600461083c565b610714565b3360009081526001602052604081205460ff166102695760405163d46c421560e01b815260040160405180910390fd5b83610287576040516351bda03d60e01b815260040160405180910390fd5b826102a55760405163b263ae7360e01b815260040160405180910390fd5b8167ffffffffffffffff166000036102d057604051633cffa8fd60e21b815260040160405180910390fd5b60008481526003602090815260408083208684529091529020541561030857604051636a95bdbf60e01b815260040160405180910390fd5b506000838152600260205260409020805490811561039b5760008161032e6001856108d2565b8154811061033e5761033e6108e5565b600091825260209091206001600290920201015467ffffffffffffffff9081169150841681106103995760405163067f73c560e11b815267ffffffffffffffff80831660048301528516602482015260440160405180910390fd5b505b6040805160808101825285815267ffffffffffffffff80861660208084019182524283811695850195865243841660608601908152875460018181018a5560008a8152949094209651600290910290960195865592519482018054965193518516600160801b0267ffffffffffffffff60801b19948616600160401b026fffffffffffffffffffffffffffffffff19909816969095169590951795909517919091169190911790915561044f9084906108fb565b600087815260036020908152604080832089845282529182902092909255805187815267ffffffffffffffff878116938201939093529183168282015251849188917f1cf8905f8334ca794949bd938267ec14e153ded20c31638766586d60ce32baa69181900360600190a350509392505050565b600082815260036020908152604080832084845290915290205415155b92915050565b6000828152600260205260408120805482918291829190861061051d57604051630e9e919760e41b815260040160405180910390fd5b6000818781548110610531576105316108e5565b600091825260209091206002909102018054600190910154909967ffffffffffffffff8083169a50600160401b830481169950600160801b9092049091169650945050505050565b60008181526002602052604081208054829182918291829182036105b057604051630e9e919760e41b815260040160405180910390fd5b80546105be906001906108d2565b955060008187815481106105d4576105d46108e5565b600091825260209091206002909102018054600190910154979990985067ffffffffffffffff80891698600160401b810482169850600160801b90041695509350505050565b6000828152600360209081526040808320848452909152812054819080820361064a57600080925092505061065c565b600161065681836108d2565b92509250505b9250929050565b6000546001600160a01b0316331461068e576040516330cd747160e01b815260040160405180910390fd5b6001600160a01b0382166106b55760405163d92e233d60e01b815260040160405180910390fd5b6001600160a01b038216600081815260016020908152604091829020805460ff191685151590811790915591519182527f7c37eae5c42f7cb712fff6c66cc5fc0b4ae053a1a90cdbaccfe4ea18d61eabfe910160405180910390a25050565b6000546001600160a01b0316331461073f576040516330cd747160e01b815260040160405180910390fd5b6001600160a01b0381166107665760405163d92e233d60e01b815260040160405180910390fd5b600080546040516001600160a01b03808516939216917f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e091a3600080546001600160a01b0319166001600160a01b0392909216919091179055565b6000602082840312156107d357600080fd5b5035919050565b6000806000606084860312156107ef57600080fd5b8335925060208401359150604084013567ffffffffffffffff8116811461081557600080fd5b809150509250925092565b80356001600160a01b038116811461083757600080fd5b919050565b60006020828403121561084e57600080fd5b61085782610820565b9392505050565b6000806040838503121561087157600080fd5b50508035926020909101359150565b6000806040838503121561089357600080fd5b61089c83610820565b9150602083013580151581146108b157600080fd5b809150509250929050565b634e487b7160e01b600052601160045260246000fd5b818103818111156104e1576104e16108bc565b634e487b7160e01b600052603260045260246000fd5b808201808211156104e1576104e16108bc56fea2646970667358221220a73bc356d938b9636fe75017073a75f484adf7ddfa9746427e1c49a87c48ebe864736f6c63430008180033"
+}
