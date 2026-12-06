@@ -22,7 +22,7 @@ else
 fi
 
 if [ ! -f "${secrets_dir}/fardnama_kek" ]; then
-  openssl rand -base64 32 > "${secrets_dir}/fardnama_kek"
+  openssl rand -hex 32 > "${secrets_dir}/fardnama_kek"
   chmod 600 "${secrets_dir}/fardnama_kek"
   printf 'Created %s\n' "${secrets_dir}/fardnama_kek"
 else
