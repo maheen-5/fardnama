@@ -40,7 +40,7 @@ from app.services.secure_storage import SecureStorage
 from app.services.storage import StorageBackend
 
 DERIVED_KINDS = frozenset(
-    {"ocr_text", "classification", "forensics", "ela_panel", "summary", "report"}
+    {"ocr_text", "classification", "forensics", "ela_panel", "summary", "report", "severity"}
 )
 RESULT_STAGE_KIND = {"FORENSICS": "forensics", "CLASSIFY": "classification"}
 _EXTENSION = re.compile(r"^[a-z0-9]{1,16}$")

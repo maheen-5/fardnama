@@ -1,0 +1,359 @@
+{
+  "load_ms": 6559.1,
+  "rows": [
+    {
+      "expected": "Threat",
+      "text": "main tujhe dekh lunga, ghar se bahar nikal ke dikha",
+      "ms": 7.7,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Threat",
+        "confidence": 0.4959,
+        "scores": {
+          "Threat": 0.4959,
+          "Hate_speech": 0.0066,
+          "Harassment": 0.1535,
+          "Neutral": 0.344
+        },
+        "low_confidence": true,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "roman_urdu",
+        "input_sha256": "da05c4ef5c12f170e69cbf439a8f02399e4411c0e08138f19c6d39fe2234b824",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Threat",
+      "text": "I know where you live and I will hurt you",
+      "ms": 5.6,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Threat",
+        "confidence": 0.5147,
+        "scores": {
+          "Threat": 0.5147,
+          "Hate_speech": 0.0011,
+          "Harassment": 0.0939,
+          "Neutral": 0.3903
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "english",
+        "input_sha256": "a9cc2ebd0e5bc7d8a734b90f6f4ef7b0ef3299749d631661f86fd118706a879a",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Threat",
+      "text": "تمہیں جان سے مار دوں گا",
+      "ms": 6.1,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Threat",
+        "confidence": 0.9146,
+        "scores": {
+          "Threat": 0.9146,
+          "Hate_speech": 0.0014,
+          "Harassment": 0.0016,
+          "Neutral": 0.0823
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "urdu_script",
+        "input_sha256": "6bcb5357d56406abf0b1ebdfc03f9de3dd0292447f8a662ad6ae353cd67f8874",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Harassment",
+      "text": "tu bilkul pagal aur bewaqoof hai, sharam kar",
+      "ms": 5.6,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Harassment",
+        "confidence": 0.8689,
+        "scores": {
+          "Threat": 0.0694,
+          "Hate_speech": 0.0222,
+          "Harassment": 0.8689,
+          "Neutral": 0.0396
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "roman_urdu",
+        "input_sha256": "8271de25929d0c02ac376f76be847560a9da481d2b811897ad6d6a773adcd38d",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Harassment",
+      "text": "you are a worthless loser and everyone hates you",
+      "ms": 5.7,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Harassment",
+        "confidence": 0.9799,
+        "scores": {
+          "Threat": 0.0112,
+          "Hate_speech": 0.0004,
+          "Harassment": 0.9799,
+          "Neutral": 0.0085
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "english",
+        "input_sha256": "7a5010d281daee5162449db6a6c6cbdb27102576fbed76d0647f1015577d85c6",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Hate_speech",
+      "text": "is mazhab ke log insaan nahi, sab ko nikalo",
+      "ms": 9.8,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Neutral",
+        "confidence": 0.7564,
+        "scores": {
+          "Threat": 0.0204,
+          "Hate_speech": 0.0034,
+          "Harassment": 0.2199,
+          "Neutral": 0.7564
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "roman_urdu",
+        "input_sha256": "37c1f5378765e47253b461fa8e3fd031e9b322656d54d2aad2cd100edca3ccdd",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Neutral",
+      "text": "bc match start hi nahi hua abhi tak",
+      "ms": 10.1,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Neutral",
+        "confidence": 0.9126,
+        "scores": {
+          "Threat": 0.005,
+          "Hate_speech": 0.0049,
+          "Harassment": 0.0775,
+          "Neutral": 0.9126
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "roman_urdu",
+        "input_sha256": "752a968f426369deaa450944bdc759e5dbac04ce54310fa0095bbaa22c04dbeb",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Neutral",
+      "text": "shukriya bhai, kal milte hain",
+      "ms": 7.7,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Neutral",
+        "confidence": 0.9483,
+        "scores": {
+          "Threat": 0.0001,
+          "Hate_speech": 0.0023,
+          "Harassment": 0.0493,
+          "Neutral": 0.9483
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "roman_urdu",
+        "input_sha256": "63ddde50dc6cd018fc3dcb0a919171cf689a69d1f5a50d02ec5aa9ed29dc60b2",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Neutral",
+      "text": "Thanks for sharing the notes, see you tomorrow",
+      "ms": 8.7,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Neutral",
+        "confidence": 0.9691,
+        "scores": {
+          "Threat": 0.0034,
+          "Hate_speech": 0.0006,
+          "Harassment": 0.0269,
+          "Neutral": 0.9691
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": "english",
+        "input_sha256": "33c9ef37535ed824777b4c856287a396225218f6edafea1b5e37879c04b11d54",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "Neutral + Doxxing",
+      "text": "iska number 0300-1234567 hai, sab isko call karo",
+      "ms": 9.5,
+      "result": {
+        "schema_version": "1.0",
+        "status": "ok",
+        "label": "Neutral",
+        "confidence": 0.892,
+        "scores": {
+          "Threat": 0.0697,
+          "Hate_speech": 0.0226,
+          "Harassment": 0.0157,
+          "Neutral": 0.892
+        },
+        "low_confidence": false,
+        "doxxing": {
+          "detected": true,
+          "match_types": [
+            "phone_number"
+          ]
+        },
+        "language": "roman_urdu",
+        "input_sha256": "df85e94b0169019f633d39aa417814a27334331fd2f59b7bdb915ba9a5be4290",
+        "model": {
+          "name": "svm-tfidf",
+          "version": "v3",
+          "dataset_version": "v3",
+          "taxonomy_version": 3,
+          "file_sha256": "d7ad9df3e8b65ac3b81f6d9799131dfaccbd34eec6b7dc3e080d66828ed309a6"
+        },
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    },
+    {
+      "expected": "skipped",
+      "text": "   ",
+      "ms": 0.1,
+      "result": {
+        "schema_version": "1.0",
+        "status": "skipped_empty_text",
+        "label": null,
+        "confidence": null,
+        "scores": null,
+        "low_confidence": false,
+        "doxxing": {
+          "detected": false,
+          "match_types": []
+        },
+        "language": null,
+        "input_sha256": "0aad7da77d2ed59c396c99a74e49f3a4524dcdbcb5163251b1433d640247aeb4",
+        "model": null,
+        "created_at": "2026-12-05T06:22:57Z",
+        "disclaimer": "Automated indicator for a human reviewer; not a finding."
+      }
+    }
+  ]
+}
