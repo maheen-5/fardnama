@@ -154,3 +154,17 @@ def test_case_snapshot_endpoint(client, chain):
     assert snap["chain_check"]["ok"] is True
     assert [e["stage"] for e in snap["events"]] == ["INGEST", "COPY", "STORE"]
     assert client.get("/api/inspector/cases/not-a-uuid", headers=_headers()).status_code == 422
+
+
+@pytest.mark.parametrize("filename, data, expected", [
+    ("evil.zip", b"PK\x03\x04", "Extension .zip is NOT allowed"),
+    ("empty.txt", b"", "is NOT valid"),
+    ("fake.png", b"not an image", "Does NOT decode as an image"),
+    ("wrong.pdf", b"plain text", "Content does NOT match the extension"),
+])
+def test_refused_checks_say_what_failed(client, filename, data, expected):
+    options = runner.RunOptions(filename=filename, data=data)
+    run = _wait(runner.new_run(options, mode="auto").id, ("done", "failed"))
+    assert run.status == "failed"
+    failed = [e["text"] for e in run.events if e["kind"] == "log" and e.get("tag") == "error"]
+    assert any(expected in text for text in failed), failed
