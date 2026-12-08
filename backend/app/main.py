@@ -1,4 +1,7 @@
-"""FastAPI entry point for the FardNama evidence core module."""
+"""FastAPI entry point for the FardNama evidence core module.
+
+Zainab is the gatekeeper for this file: router registrations and app-wide settings go through her.
+"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,6 +9,7 @@ from app.api.classify import router as classify_router
 from app.api.evidence import router as evidence_router
 from app.api.forensics import router as forensics_router
 from app.api.reports import router as reports_router
+from app.api.summary import router as summary_router
 from app.config import get_settings
 from app.services.ocr import ocr_status
 
@@ -28,6 +32,7 @@ app.include_router(evidence_router, prefix="/api")
 app.include_router(forensics_router, prefix="/api")
 app.include_router(classify_router, prefix="/api")
 app.include_router(reports_router, prefix="/api")
+app.include_router(summary_router, prefix="/api")
 
 
 @app.get("/health")
