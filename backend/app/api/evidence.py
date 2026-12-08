@@ -1,4 +1,10 @@
-"""Evidence upload endpoint for the FardNama core pipeline."""
+"""Evidence endpoints for the FardNama core pipeline (signed-in users only).
+
+    POST /api/evidence/upload   one file (multipart: file, consent, optional case_id)
+    POST /api/evidence/text     pasted text (JSON: text, consent, optional case_id)
+
+A new case belongs to the user who created it; adding to a case someone else owns answers 404.
+"""
 from __future__ import annotations
 
 import io
@@ -8,11 +14,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
 
+from app.api.classify import MAX_TEXT_CHARS
+from app.auth.deps import CurrentUser, check_case_owner, current_user
 from app.config import get_settings
 from app.runtime import Runtime, runtime_dependency
 from app.services.blockchain_gateway import anchor_case, cached_gateway
-from app.services.case_service import CaseNotFoundError, normalise_id
 from app.services.classification import classify_text
 from app.services.classifier_model import ClassifierUnavailable
 from app.services.evidence_pipeline import EvidencePipeline, make_working_copy
@@ -21,6 +29,7 @@ from app.services.forensics_pipeline import analyse_image, ela_panel_png
 from app.services.hashing import sha256_bytes
 from app.services.ocr import extract_text_from_image_bytes
 from app.services.severity import SeverityService
+from app.services.text_extract import DOCUMENT_EXTENSIONS, extract_document_text
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +44,8 @@ MAX_IMAGE_PIXELS = _settings.max_image_pixels
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 PIXEL_LIMIT_DETAIL = "Image exceeds the pixel limit"
 
-# These are the file types in the current core scope. OCR is performed on supported images.
+# These are the file types in the current core scope. Images are read by OCR, documents by
+# app/services/text_extract.py.
 ALLOWED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff",
     ".pdf", ".txt", ".docx",
@@ -71,21 +81,18 @@ async def upload_evidence(
     ),
     case_id: Optional[str] = Form(
         None,
-        description="Add the evidence to this case. Omit it to start a new case.",
+        description="Add the evidence to this case (yours). Omit it to start a new case.",
     ),
+    user: CurrentUser = Depends(current_user),
     runtime: Runtime = Depends(runtime_dependency),
 ):
     """Store the evidence encrypted, record it in the custody ledger and analyse it.
 
-    Image evidence is also read by OCR, classified and checked for edits and near-duplicates;
-    every stage is recorded as a custody event. Documents and text files are stored and recorded
-    only. The original bytes are hashed before anything else touches them.
+    Images are read by OCR; .txt, .docx and .pdf files have their text extracted. The text is
+    classified, images are also checked for edits and near-duplicates, and every stage is
+    recorded as a custody event. The original bytes are hashed before anything else touches them.
     """
-    if consent is not True:
-        raise HTTPException(
-            status_code=400,
-            detail="Explicit consent is required before processing.",
-        )
+    _require_consent(consent)
 
     original_name = Path(file.filename or "").name
     extension = Path(original_name).suffix.lower()
@@ -116,64 +123,103 @@ async def upload_evidence(
             status_code=400,
             detail="The file content does not match its extension.",
         )
+    return process_evidence(runtime, user, content, extension, original_name, case_id)
 
+
+class TextEvidence(BaseModel):
+    text: str = Field(..., description="Pasted text, e.g. messages copied from a chat.")
+    consent: bool = Field(False, description="Explicit consent to process this text.")
+    case_id: Optional[str] = Field(None, description="Add to this case (yours); omit for new.")
+
+
+@router.post("/evidence/text", status_code=201)
+def submit_text(
+    body: TextEvidence,
+    user: CurrentUser = Depends(current_user),
+    runtime: Runtime = Depends(runtime_dependency),
+):
+    """Store pasted text as a .txt evidence item, through the same pipeline as a file upload."""
+    _require_consent(body.consent)
+    if not body.text.strip():
+        raise HTTPException(status_code=400, detail="The text is empty.")
+    if len(body.text) > MAX_TEXT_CHARS:
+        raise HTTPException(
+            status_code=413, detail=f"Text exceeds the {MAX_TEXT_CHARS}-character limit.")
+    content = body.text.encode("utf-8")
+    return process_evidence(runtime, user, content, ".txt", "pasted-text.txt", body.case_id)
+
+
+def _require_consent(consent: bool) -> None:
+    if consent is not True:
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit consent is required before processing.",
+        )
+
+
+def _read_text(content: bytes, extension: str) -> tuple[Optional[str], str]:
+    """(text, ocr_status) before anything is stored. Raises HTTPException for bad images."""
+    if extension in DOCUMENT_EXTENSIONS:
+        text = extract_document_text(extension, content)
+        return text, ("completed" if text.strip() else "no_text")
+    if extension not in IMAGE_EXTENSIONS:
+        return None, "not_applicable"
+
+    enforce_pixel_limit(content)
+    # Step 1: a decoding failure is reported as HTTP 400.
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            image.verify()
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        Image.DecompressionBombError,
+    ) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded image could not be decoded.",
+        ) from exc
+
+    # Step 2: OCR failures are handled separately from image decoding.
+    try:
+        text = extract_text_from_image_bytes(content)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded image could not be decoded.",
+        ) from exc
+    except RuntimeError as exc:
+        # OCR dependency/configuration problems are server-side.
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return text, ("completed" if text.strip() else "no_text")
+
+
+def process_evidence(
+    runtime: Runtime, user: CurrentUser, content: bytes, extension: str, filename: str,
+    case_id: Optional[str] = None,
+) -> dict:
+    """Run one validated item through the whole pipeline and return the upload response."""
     # Hash the exact uploaded bytes before OCR or any other processing.
     original_sha256 = sha256_bytes(content)
-
-    # Verify image bytes actually represent an image (don't trust the extension alone).
-    extracted_text = None
-    ocr_status = "not_applicable"
-    if extension in IMAGE_EXTENSIONS:
-        enforce_pixel_limit(content)
-
-        # Step 1: a decoding failure is reported as HTTP 400.
-        try:
-            with Image.open(io.BytesIO(content)) as image:
-                image.verify()
-        except (
-            UnidentifiedImageError,
-            OSError,
-            ValueError,
-            Image.DecompressionBombError,
-        ) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail="The uploaded image could not be decoded.",
-            ) from exc
-
-        # Step 2: OCR failures are handled separately from image decoding.
-        try:
-            extracted_text = extract_text_from_image_bytes(content)
-            ocr_status = "completed"
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail="The uploaded image could not be decoded.",
-            ) from exc
-        except RuntimeError as exc:
-            # OCR dependency/configuration problems are server-side.
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    extracted_text, ocr_status = _read_text(content, extension)
 
     with runtime.session_factory.begin() as session:
         pipeline = EvidencePipeline(session, runtime.kek, runtime.backend)
         if case_id:
-            try:
-                case = pipeline.cases.get_case(normalise_id(case_id, "case_id"))
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail="case_id must be a valid UUID") from exc
-            except CaseNotFoundError as exc:
-                raise HTTPException(status_code=404, detail="Case not found.") from exc
+            case = pipeline.cases.get_case(check_case_owner(session, case_id, user))
         else:
-            case = pipeline.create_case()
+            case = pipeline.create_case(owner_id=user.id)
 
         ingested = pipeline.ingest(case.case_id, content, extension)
         evidence_id = ingested.evidence_id
 
         classification = {"status": "not_applicable"}
         forensics = {"status": "not_applicable"}
-        if extension in IMAGE_EXTENSIONS:
-            pipeline.record_ocr(case.case_id, evidence_id, extracted_text or "")
+        if extracted_text is not None:
+            pipeline.record_ocr(case.case_id, evidence_id, extracted_text)
             classification = _classify(pipeline, case.case_id, evidence_id, extracted_text)
+        if extension in IMAGE_EXTENSIONS:
             forensics = _analyse(pipeline, case.case_id, evidence_id, content)
 
         severity = SeverityService(session, pipeline).assess(case.case_id)
@@ -184,7 +230,7 @@ async def upload_evidence(
     return {
         "case_id": case.case_id,
         "evidence_id": evidence_id,
-        "filename": original_name,
+        "filename": filename,
         "size_bytes": len(content),
         "sha256": original_sha256,
         "sha256_copy": ingested.sha256_copy,

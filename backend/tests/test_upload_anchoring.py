@@ -15,12 +15,13 @@ from app.services import blockchain_gateway as gateway_module
 from app.services.blockchain_gateway import GatewayError, anchor_case
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.storage import LocalStorage
+from conftest import sign_in
 
 client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def runtime(factory, kek, tmp_path):
+def runtime(factory, kek, tmp_path, use_tiny_model):
     backend = LocalStorage(tmp_path)
     test_runtime = Runtime(session_factory=factory, kek=kek, backend=backend, mode="test")
     app.dependency_overrides[runtime_dependency] = lambda: test_runtime
@@ -28,6 +29,15 @@ def runtime(factory, kek, tmp_path):
     yield test_runtime
     gateway_module.reset_cached_gateway()
     app.dependency_overrides.pop(runtime_dependency, None)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(runtime):
+    """Every request in this file is made by a signed-in victim."""
+    headers, user = sign_in(client)
+    client.headers.update(headers)
+    yield user
+    client.headers.pop("Authorization", None)
 
 
 @pytest.fixture()
@@ -133,7 +143,7 @@ def test_a_gateway_error_leaves_the_upload_saved_and_pending(runtime, monkeypatc
 
     assert body["anchor"] == {"status": "pending"}
     assert body["ledger"]["verified"] is True
-    assert _events(runtime, body["case_id"]) == 3  # INGEST, COPY, STORE
+    assert _events(runtime, body["case_id"]) == 5  # INGEST, COPY, STORE, OCR, CLASSIFY
     with runtime.session_factory() as session:
         assert session.get(EvidenceRow, body["evidence_id"]) is not None
     assert all(row.tx_hash is None for row in _root_rows(runtime, body["case_id"]))
@@ -156,7 +166,7 @@ def test_a_failure_after_writing_rolls_back_only_the_anchoring(
     body = _upload_text()
 
     assert body["anchor"] == {"status": "pending"}
-    assert _events(runtime, body["case_id"]) == 3
+    assert _events(runtime, body["case_id"]) == 5
     rows = _root_rows(runtime, body["case_id"])
     assert rows and all(row.tx_hash is None for row in rows)
 
