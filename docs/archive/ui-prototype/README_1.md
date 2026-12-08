@@ -1,3 +1,5 @@
+> Archived design prototype. The running app is frontend/.
+
 # FardNama - Frontend Prototype
 
 AI-powered cyberbullying evidence collection and reporting platform (FYP project).

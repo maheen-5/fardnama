@@ -1,83 +1,109 @@
-# FardNama Flutter demonstration
+# FardNama app (Flutter)
 
-This Flutter client recreates the screens and interaction flow in
-[`../docs/ui-prototype/index_1.html`](../docs/ui-prototype/index_1.html).
-It starts with a consent notice and mocked login, then presents all nine
-prototype steps. The screens use example data and do not connect to a backend.
-Selecting files only displays their names locally; it does not upload or store
-them.
+The one FardNama frontend. Victims sign in and work through nine steps on
+their own case; operators sign in to the **System Console**. The account's
+role (from the backend) decides which one opens. Everything shown comes from
+the backend API: there is no demo data in the app.
 
-The processing screen includes the supplied Error Level Analysis (ELA) report
-as fixed demonstration data. ELA highlights are explicitly described as
-indications to review, not proof of image editing. SOS also only simulates an
-alert and example nearby places; it does not access location or message anyone.
+**Chrome is the supported target** (the demo runs as a web app). The Windows
+desktop build still compiles, but it is not tested for the demo.
 
-## Run the app
+## Run it
 
-You need the Flutter SDK (3.x, stable channel) on your `PATH`. Check with
-`flutter doctor`. Chrome is the simplest target because it needs no extra setup.
+You need the Flutter SDK (3.x, stable channel) on your `PATH`
+(`flutter doctor`) and a running backend (see
+[`../backend/README_CORE.md`](../backend/README_CORE.md)).
 
-**Quickest: the launcher script.** From the repository root in PowerShell:
+**Launcher script** (from this folder, in PowerShell):
 
 ```powershell
-cd frontend
-.un.ps1            # Chrome (default)
-.un.ps1 windows    # Windows desktop app
-.un.ps1 test       # flutter analyze + flutter test
+.\run.ps1                                   # Chrome on http://localhost:5000
+.\run.ps1 test                              # flutter analyze + flutter test
+.\run.ps1 -ApiBaseUrl http://10.0.0.5:8000  # another backend
 ```
 
-The script runs `flutter pub get` first, so it also works on a fresh clone.
 If PowerShell blocks the script, run it once with
-`powershell -ExecutionPolicy Bypass -File .un.ps1`.
+`powershell -ExecutionPolicy Bypass -File .\run.ps1`.
 
-**From VS Code:** install the *Flutter* extension, open the repository root,
-choose **FardNama app (Chrome)** or **FardNama app (Windows desktop)** in the
-Run and Debug panel, and press F5.
+**VS Code:** with the *Flutter* extension, pick **FardNama app (Chrome, port
+5000)** in Run and Debug and press F5.
 
 **Manually:**
 
 ```powershell
-cd frontend
 flutter pub get
-flutter run -d chrome     # or: flutter run -d windows
+flutter run -d chrome --web-hostname localhost --web-port 5000 `
+  --dart-define=API_BASE_URL=http://localhost:8000
 ```
 
-While the app is running, press `r` in the terminal to hot-reload and `q` to quit.
+The web port is pinned to **5000** because the backend only accepts
+cross-origin requests from the origins in `CORS_ORIGINS` (default
+`http://localhost:5000,http://127.0.0.1:5000`). A different port fails with a
+"cannot reach the server" banner.
 
-### Windows desktop notes
+`API_BASE_URL` is a compile-time setting (`--dart-define`); the default is
+`http://localhost:8000`.
 
-Windows desktop builds require Visual Studio 2022 with the **Desktop
-development with C++** workload and a Windows 10/11 SDK. If Flutter reports
-that it cannot create plugin symlinks, enable Windows Developer Mode
-(`start ms-settings:developers`), restart the terminal, and rerun
-`flutter pub get`.
+## Accounts
+
+- **Victims** create their own account on the sign-in page (email and a
+  password of at least 10 characters).
+- **Operators (admin)** are created on the server only:
+  `python -m app.cli create-admin --email ops@example.org`.
+
+The access token is kept in memory only. The refresh token is an HttpOnly
+cookie the app never sees, so reloading the page restores the session
+silently. One expired request triggers one silent refresh; if that fails, the
+app returns to the sign-in page.
+
+## What each part does
+
+Victim app (`lib/screens/victim/`):
+
+1. **Add evidence**: pick files (PNG, JPG, WEBP, BMP, TIFF, PDF, DOCX, TXT, up
+   to 10 MB) and/or paste text, give consent, upload.
+2. **Read & organize**: the ten pipeline stages of every upload, coloured
+   from the real upload response.
+3. **Understand**: per-item label, confidence, review and doxxing flags; the
+   optional SLM summary (requested, then polled every 5 s; it never blocks).
+4. **Assessment**: the rule-based severity, plus static PECA 2016 reference
+   text, clearly marked as not AI output.
+5. **Timeline**: the custody log events from the API.
+6. **Vault**: each item's SHA-256 with a copy button, the ELA panel for
+   images, and "Verify a file", which hashes a file in the browser and
+   compares it with the stored items.
+7. **Report**: consent and the include-text option, then download the PDF.
+8. **Support**: NCCIA and helpline guidance (not legal advice).
+9. **Safety**: SOS simulation, my cases, delete case (crypto-shredding, with
+   confirmation), language, sign out.
+
+System Console (`lib/screens/admin/`): health board, cases table (owners as
+pseudonyms), pipeline inspector (hash chain, CIDs, Merkle root history,
+**Verify ledger** and **Verify on-chain**) and a live view that polls every
+5 s. It shows integrity metadata only; the admin API never returns decrypted
+evidence, text, labels, summaries or reports.
 
 ## Source structure
 
-- `lib/main.dart` — Flutter entry point. Creates the `MaterialApp`, applies the
-  shared theme, and opens the demonstration flow.
-- `lib/screens/case_companion_screen.dart` — Screen state and layout: consent
-  and login gates, language switching, responsive navigation, the nine step
-  pages, file selection, and report-preview and chat interactions.
-- `lib/widgets/case_companion_widgets.dart` — The presentational building
-  blocks used by that screen (cards, rows, chat bubbles, timeline, vault
-  entries, ELA rows) and the simulated SOS dialog.
-- `lib/l10n/app_copy.dart` — English and Urdu interface copy and display text.
-- `lib/models/demo_case.dart` — Step count and fixture values, including the
-  ELA measurements copied from `backend/forensics_results/ela_report.json`.
-- `lib/theme/app_theme.dart` — Shared palette and Material theme matching the
-  prototype's beige, sage, olive, and dark-green design.
-- `lib/screens/evidence_upload_screen.dart` — The earlier standalone backend
-  upload screen. It remains available for later API integration but is not the
-  current app entry screen.
-- `lib/widgets/upload_widget.dart` — Reusable file picker and consent widget
-  used by the standalone upload screen.
-- `lib/services/api_service.dart` — Multipart upload client and response
-  parsing for the backend evidence endpoint; not used by the demo flow.
-- `test/case_companion_screen_test.dart` — Widget tests for consent/login
-  progression and ELA report rendering.
-- `test/upload_screen_test.dart` — Existing tests for the standalone API upload
-  screen and result rendering.
-- `run.ps1` — Launcher script (`pub get` + `flutter run`, or the checks).
-- `pubspec.yaml` — Flutter package metadata, dependencies, and assets setup.
-- `analysis_options.yaml` — Dart/Flutter lint configuration.
+- `lib/main.dart`: the app, and the gate (restore session, privacy notice,
+  sign-in, then victim app or console by role).
+- `lib/app_scope.dart`: makes the API client, session and language available.
+- `lib/api/`: `api_client.dart` (typed client, errors, silent refresh),
+  `models.dart` (lenient JSON parsing), `platform/` (browser HTTP client with
+  credentials, file download).
+- `lib/auth/session.dart`: who is signed in (`ChangeNotifier`).
+- `lib/screens/auth/`: privacy notice and sign-in / sign-up.
+- `lib/screens/victim/`: `case_controller.dart` (state of the open case) and
+  the nine steps.
+- `lib/screens/admin/admin_console.dart`: the System Console.
+- `lib/widgets/`: shared building blocks (`common.dart` banners, skeletons,
+  hashes, badges; `pipeline_stages.dart`; `layout.dart`;
+  `case_companion_widgets.dart` cards, timeline rows, SOS dialog).
+- `lib/l10n/app_copy.dart`: English and Urdu text (Urdu is right-to-left).
+- `lib/theme/app_theme.dart`: palette and Material theme.
+- `test/app_test.dart`: widget tests against a fake backend (sign-in routing,
+  upload and pipeline, error banners, every screen at 1280×720 in both
+  languages).
+
+The original HTML design prototype is archived in
+[`../docs/archive/ui-prototype/`](../docs/archive/ui-prototype/).
