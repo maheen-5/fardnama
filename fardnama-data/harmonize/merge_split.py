@@ -264,7 +264,7 @@ def main():
         "## Language × split", "", crosstab_md(pool, "language", "split"), "",
         "## Source × split", "", crosstab_md(pool, "source", "split"), "",
         "## Notes", "",
-        "- Doxxing has no rows in any source, so it does not appear in these tables.",
+        "- Doxxing is not a classifier label (taxonomy v1.2); the backend pattern detector reports it.",
         "- Hard negatives added to train keep original_label 4 and source s5_rizwan, so they can be traced "
         "(see hard_negatives_train.csv). The held-out half is hard_negatives.csv.",
         "- English (Source 3) dominates; report baseline results per language and per source.",

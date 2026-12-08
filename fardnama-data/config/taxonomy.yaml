@@ -24,16 +24,19 @@ version: 6
 #                  matched after normalize_text(). (2) s12 added: Civil Comments (CC0), English, 3,000 Threat
 #                  (threat >= 0.5, 4+ annotators), 3,000 Neutral, plus AMBIGUOUS rows (0.3 <= threat < 0.5)
 #                  that are held out. s12 follows the default stratified split policy.
-last_updated: "2026-12-03"
+# Taxonomy v1.2 (2026-12-08): Doxxing removed from the classifier labels. No source has labelled
+#                  Doxxing rows, so the model could never learn it; it is detected by the pattern-based
+#                  detector (backend/app/services/doxxing.py) and reported next to the label, never as
+#                  the label. No row changes, so the v6 data and models are unchanged (no version bump).
+last_updated: "2026-12-08"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
-# Section 1 — the five target categories. Scripts must reject any label not listed here
+# Section 1 — the four target categories (taxonomy v1.2; Doxxing is handled by the pattern detector).
+# Scripts must reject any label not listed here
 # (plus the special AMBIGUOUS tag below).
 labels:
   - id: Threat
     definition: "Explicit or implied statement of intent to cause harm: physical, reputational, financial, or otherwise."
-  - id: Doxxing
-    definition: "Sharing, or threatening to share, someone's private or identifying information without consent."
   - id: Hate_speech
     definition: "Content attacking a person or group based on a protected characteristic (religion, gender, ethnicity, caste, etc.)."
   - id: Harassment
@@ -42,13 +45,13 @@ labels:
     definition: "No harassment-related content present."
 
 # Section 2 — when one sample carries several labels, keep the first one found in this list.
-priority: [Threat, Doxxing, Hate_speech, Harassment, Neutral]
+priority: [Threat, Hate_speech, Harassment, Neutral]
 
 # Section 3 — original labels that do not map cleanly to one category.
 ambiguous:
   tag: AMBIGUOUS
   use_in_training: false
-  rule: "Original label does not map cleanly to one of the five categories; tag for review instead of forcing it into a bucket."
+  rule: "Original label does not map cleanly to one of the four categories; tag for review instead of forcing it into a bucket."
 
 # Section 3 — rows kept out of training but used as an extra evaluation set.
 hard_negative_sets:
@@ -164,5 +167,5 @@ sources:
 
 # Section 6 — open decisions. Scripts should not assume an answer until these are filled in.
 open_decisions:
-  doxxing_data: undecided           # no labelled rows in any source
+  doxxing_data: decided             # v1.2: not a classifier label; pattern detector in the backend
   inference_preprocessing: undecided  # s4 is preprocessed, OCR output will be raw

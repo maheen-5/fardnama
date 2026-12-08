@@ -38,7 +38,7 @@ def test_known_mappings_match_the_taxonomy_document():
 @pytest.mark.parametrize("labels, expected", [
     ({"Threat", "Hate_speech"}, "Threat"),
     ({"Harassment", "Hate_speech"}, "Hate_speech"),
-    ({"Doxxing", "Harassment"}, "Doxxing"),
+    ({"Threat", "Harassment", "Neutral"}, "Threat"),
     ({"Neutral"}, "Neutral"),
     (set(), "AMBIGUOUS"),
 ])
@@ -51,6 +51,13 @@ def test_normalize_text():
     assert normalize_text("dekho https://x.com/a @ali") == "dekho <URL> <USER>"
     assert normalize_text(None) == ""
     assert normalize_text("Ｆｕｌｌ") == "Full"  # NFKC folds full-width letters
+
+
+def test_doxxing_is_not_a_classifier_label():
+    # Taxonomy v1.2: Doxxing is found by the backend pattern detector, not by the model.
+    ids = {str(l["id"]) for l in TAX["labels"]}
+    assert "Doxxing" not in ids
+    assert "Doxxing" not in TAX["priority"]
 
 
 def test_ambiguous_rows_are_excluded_from_training():
