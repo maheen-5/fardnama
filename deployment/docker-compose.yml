@@ -57,7 +57,7 @@ services:
   ethereum:
     image: ghcr.io/foundry-rs/foundry:stable
     entrypoint:
-      ["anvil", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--state", "/anvil/state.json"]
+      ["anvil", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--state", "/anvil/state.json", "--state-interval", "30"]
     volumes:
       - anvildata:/anvil
     # Published to this machine only so npm run deploy:local can reach it
@@ -84,6 +84,12 @@ services:
       STORAGE_BACKEND: ipfs
       IPFS_API_URL: http://ipfs:5001
       ETH_RPC_URL: http://ethereum:8545
+      # the ollama service below; a laptop with Ollama installed overrides it in deployment/.env
+      FARDNAMA_SLM_URL: ${FARDNAMA_SLM_URL:-http://ollama:11434}
+      FARDNAMA_CLASSIFIER_MODEL: /models/svm_v3_no_s1.joblib
+    # the classifier is not in Git (about 34 MB); copy it here on each machine
+    volumes:
+      - ../fardnama-data/models:/models:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,8 +102,23 @@ services:
     secrets:
       - fardnama_kek
       - registrar_key
+    # No login yet (Section 10): this machine only. From a laptop use an SSH tunnel.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    networks:
+      - fardnama-net
+
+  # Self-hosted Phi-4-mini for the Evidence Summarizer. Starts only with the slm profile
+  # (COMPOSE_PROFILES=slm in deployment/.env), so the CI smoke test does not download it.
+  ollama:
+    image: ollama/ollama:0.40.15
+    profiles: ["slm"]
+    environment:
+      OLLAMA_KEEP_ALIVE: "30m"
+    volumes:
+      - ollamadata:/root/.ollama
+    # No ports: only the backend calls it, at http://ollama:11434
     restart: unless-stopped
     networks:
       - fardnama-net
@@ -113,6 +134,7 @@ volumes:
   redisdata:
   ipfsdata:
   anvildata:
+  ollamadata:
 
 networks:
   fardnama-net:
