@@ -8,11 +8,20 @@ something to find. Run from backend/:
     python scripts/make_demo_samples.py --out D:\\demo   # somewhere else
 
 The files and what each one is meant to show are listed in SOURCES.md next to them.
+
+With --from-csv it instead draws chosen dataset rows as one-bubble chat screenshots and records
+where each came from in <out>/evidence_sources.csv (default out: ../demo-evidence):
+
+    python scripts/make_demo_samples.py --from-csv data/test.csv --rows 3,10,25
 """
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 import io
+import re
+import sys
 import textwrap
 from pathlib import Path
 
@@ -113,11 +122,76 @@ def jpeg(img: Image.Image, quality: int) -> bytes:
     return out.getvalue()
 
 
+BACKEND = Path(__file__).resolve().parents[1]
+SOURCES_COLUMNS = ["file", "source_csv", "row", "label", "language", "sha256"]
+
+
+def parse_rows(value: str) -> list[int]:
+    try:
+        rows = [int(part) for part in value.split(",") if part.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a comma-separated list of row numbers: {value!r}")
+    if not rows or any(r < 0 for r in rows):
+        raise argparse.ArgumentTypeError("row numbers must be 0 or more")
+    return rows
+
+
+def from_csv(path: Path, rows: list[int], text_col: str, label_col: str, out: Path) -> None:
+    """Draw each chosen row (0-based, header not counted) as one incoming chat bubble."""
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for col in (text_col, label_col):
+            if col not in (reader.fieldnames or []):
+                sys.exit(f"{path}: no column {col!r} (columns: {reader.fieldnames})")
+        wanted = set(rows)
+        found = {i: row for i, row in enumerate(reader) if i in wanted}
+    missing = [r for r in rows if r not in found]
+    if missing:
+        sys.exit(f"{path}: rows {missing} are past the end ({len(found)} of {len(rows)} found)")
+
+    out.mkdir(parents=True, exist_ok=True)
+    sources = out / "evidence_sources.csv"
+    new_file = not sources.exists()
+    with sources.open("a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        if new_file:
+            writer.writerow(SOURCES_COLUMNS)
+        for r in rows:
+            row = found[r]
+            text, label = row[text_col].strip(), row[label_col].strip()
+            if not text:
+                sys.exit(f"{path}: row {r} has empty {text_col!r}")
+            safe_label = re.sub(r"[^A-Za-z0-9_-]+", "_", label) or "unlabelled"
+            name = f"row{r}_{safe_label}.jpg"
+            data = jpeg(chat_image("Dataset sample", [("them", text, "")]), 92)
+            (out / name).write_bytes(data)
+            writer.writerow([name, str(path), r, label, row.get("language", ""),
+                             hashlib.sha256(data).hexdigest()])
+            print(f"{name:32} {len(data):>8,} bytes")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", default=str(Path(__file__).resolve().parents[1]
-                                             / "app" / "inspector" / "samples"))
-    out = Path(parser.parse_args().out)
+    parser.add_argument("--out", help="output folder (default: app/inspector/samples, or "
+                                      "../demo-evidence with --from-csv)")
+    parser.add_argument("--from-csv", type=Path, metavar="PATH",
+                        help="draw dataset rows from this CSV instead of the built-in samples")
+    parser.add_argument("--rows", type=parse_rows,
+                        help="comma-separated 0-based row numbers (required with --from-csv)")
+    parser.add_argument("--text-col", default="text")
+    parser.add_argument("--label-col", default="label")
+    args = parser.parse_args()
+
+    if args.from_csv is not None:
+        if args.rows is None:
+            parser.error("--rows is required with --from-csv")
+        out = Path(args.out) if args.out else BACKEND.parent / "demo-evidence"
+        from_csv(args.from_csv, args.rows, args.text_col, args.label_col, out)
+        return
+    if args.rows is not None:
+        parser.error("--rows only applies with --from-csv")
+
+    out = Path(args.out) if args.out else BACKEND / "app" / "inspector" / "samples"
     out.mkdir(parents=True, exist_ok=True)
 
     for name, spec in SAMPLES.items():
