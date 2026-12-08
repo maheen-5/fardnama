@@ -330,11 +330,18 @@ class Steps:
         run.log(f"POST /api/evidence/upload  file={name}  {len(data):,} bytes  consent=true",
                 "http")
         checks = [{"label": "Explicit consent given for this upload", "ok": True}]
-        checks.append({"label": f"Extension {ext or '(none)'} is allowed",
-                       "ok": ext in ALLOWED_EXTENSIONS})
+        ext_ok = ext in ALLOWED_EXTENSIONS
+        checks.append({"label": (f"Extension {ext} is allowed" if ext_ok else
+                                 f"Extension {ext or '(none)'} is NOT allowed "
+                                 "(allowed: png, jpg, jpeg, webp, bmp, tif, tiff, pdf, txt, docx)"),
+                       "ok": ext_ok})
         limit = get_settings().max_upload_bytes
-        checks.append({"label": f"Size {len(data):,} B within the {limit:,} B limit",
-                       "ok": 0 < len(data) <= limit})
+        size_ok = 0 < len(data) <= limit
+        checks.append({"label": (f"Size {len(data):,} B is within the {limit:,} B limit"
+                                 if size_ok else
+                                 f"Size {len(data):,} B is NOT valid (empty or over "
+                                 f"the {limit:,} B limit)"),
+                       "ok": size_ok})
         if ext in IMAGE_EXTENSIONS:
             try:
                 with Image.open(io.BytesIO(data)) as img:
@@ -346,14 +353,19 @@ class Steps:
             except (UnidentifiedImageError, OSError, ValueError):
                 width = height = 0
                 fmt, decoded = None, False
-            checks.append({"label": f"Decodes as an image ({fmt}, {width}×{height})",
+            checks.append({"label": (f"Decodes as an image ({fmt}, {width}×{height})" if decoded
+                                     else "Does NOT decode as an image (file is not a real "
+                                          "image)"),
                            "ok": decoded})
             checks.append({"label": f"{width * height:,} pixels within the "
                                     f"{MAX_IMAGE_PIXELS:,} pixel limit",
                            "ok": width * height <= MAX_IMAGE_PIXELS})
         else:
-            checks.append({"label": "Content matches the extension (signature check)",
-                           "ok": signature_matches(ext, data) if ext else False})
+            sig_ok = signature_matches(ext, data) if ext else False
+            checks.append({"label": ("Content matches the extension (signature check)" if sig_ok
+                                     else "Content does NOT match the extension "
+                                          "(signature check)"),
+                           "ok": sig_ok})
         head = data[:64]
         run.detail("hexdump", "First 64 bytes of the file", hex=head.hex(),
                    ascii="".join(chr(b) if 32 <= b < 127 else "·" for b in head),
