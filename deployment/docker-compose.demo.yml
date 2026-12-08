@@ -1,0 +1,14 @@
+# Demo additions on top of docker-compose.yml: lets the Pipeline Inspector run the real test
+# files from inside the backend container ("Live tests" tab).
+#
+#   cd deployment
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+#
+# The inspector itself is switched on by INSPECTOR_TOKEN in ../.env (it stays off without it).
+# DEMONSTRATION ONLY: the inspector shows evidence text on screen. Use synthetic or public
+# research data, never real victims' evidence, on a stack where INSPECTOR_TOKEN is set.
+services:
+  backend:
+    volumes:
+      # read-only: the test files are mounted, never copied into the image
+      - ../backend/tests:/app/tests:ro

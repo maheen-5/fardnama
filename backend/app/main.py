@@ -11,6 +11,7 @@ from app.api.forensics import router as forensics_router
 from app.api.reports import router as reports_router
 from app.api.summary import router as summary_router
 from app.config import get_settings
+from app.inspector import mount_inspector
 from app.services.ocr import ocr_status
 
 app = FastAPI(
@@ -33,6 +34,9 @@ app.include_router(forensics_router, prefix="/api")
 app.include_router(classify_router, prefix="/api")
 app.include_router(reports_router, prefix="/api")
 app.include_router(summary_router, prefix="/api")
+
+# Pipeline Inspector (demo only): mounted only when INSPECTOR_TOKEN is set. See app/inspector.
+mount_inspector(app)
 
 
 @app.get("/health")
