@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FardNama: inside the system</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bark:#2A2E1F; --bark2:#1F2217; --leather:#586B3D; --chestnut:#8E9A63; --dunes:#EDE7D2;
+  --olive:#6E7B4B; --oliveDeep:#4A5333; --oliveSoft:#AEB48C; --paper:#FFFFFF; --paper2:#F6F3E7;
+  --beige:#F1EBD9; --sage:#E1E8D3; --sage2:#EFF3E5; --line:#E1D9BD; --brick:#7A3B2E;
+  --brickSoft:#F3E2DC; --inkSoft:#6E7057; --cream:#FBF3DD; --amber:#B08436;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"SFMono-Regular",Menlo,monospace;
+  --scale:1;
+}
+*{box-sizing:border-box}
+html{font-size:calc(15px * var(--scale))}
+body{margin:0;font-family:var(--sans);color:var(--bark);background:var(--beige);line-height:1.5;
+  height:100vh;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--leather);outline-offset:2px}
+.app{display:grid;grid-template-columns:19rem 1fr;height:100vh}
+
+/* ---------- rail ---------- */
+.rail{background:var(--bark);color:var(--dunes);display:flex;flex-direction:column;min-height:0}
+.brand{padding:1.2rem 1.3rem .9rem;border-bottom:1px solid #3a3f2c}
+.brand-row{display:flex;align-items:center;gap:.6rem}
+.mark{width:2rem;height:2rem;border-radius:50%;background:var(--olive);display:grid;place-items:center}
+.mark svg{width:1rem;height:1rem}
+.brand h1{font-family:var(--serif);font-weight:600;font-size:1.35rem;margin:0;color:var(--cream)}
+.brand p{margin:.45rem 0 0;font-size:.86rem;color:#BDB89F;line-height:1.45}
+.services{display:flex;flex-wrap:wrap;gap:.35rem;padding:.8rem 1.3rem;border-bottom:1px solid #3a3f2c}
+.svc{font-size:.74rem;padding:.18rem .55rem;border-radius:99px;background:#353a27;color:#CFC9AE;
+  display:flex;align-items:center;gap:.35rem;cursor:default}
+.svc i{width:.45rem;height:.45rem;border-radius:50%;background:#77745f}
+.svc.ok i{background:#9DB36A}.svc.bad i{background:#D17A63}
+.steps{list-style:none;margin:0;padding:.7rem .7rem 1rem;overflow:auto;flex:1}
+.steps li{position:relative}
+.steps li:not(:last-child)::before{content:"";position:absolute;left:1.42rem;top:2.25rem;bottom:-.35rem;
+  width:1px;background:#4a503a}
+.step-btn{display:flex;gap:.75rem;align-items:flex-start;width:100%;text-align:left;border:0;
+  background:none;padding:.5rem .6rem;border-radius:.6rem;cursor:pointer;color:inherit}
+.step-btn:hover{background:#33382a}
+.step-btn.viewing{background:#3B4130}
+.dot{flex:none;width:1.6rem;height:1.6rem;border-radius:50%;border:1px solid #6b7058;display:grid;
+  place-items:center;font-size:.78rem;color:#CFC9AE;background:var(--bark);position:relative;z-index:1}
+.st-done .dot{background:var(--olive);border-color:var(--olive);color:var(--cream)}
+.st-running .dot{background:var(--chestnut);border-color:var(--chestnut);color:var(--bark);
+  animation:pulse 1.2s ease-in-out infinite}
+.st-failed .dot{background:var(--brick);border-color:#a4503f;color:var(--cream)}
+.st-skipped .dot,.st-reused .dot{border-style:dashed;color:#8c8a74}
+.st-next .dot{border-color:var(--cream);color:var(--cream);box-shadow:0 0 0 3px #4c5338}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(142,154,99,.25)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.step-txt b{display:block;font-weight:600;font-size:.92rem;color:var(--cream)}
+.step-txt small{display:block;font-size:.76rem;color:#A9A58C;line-height:1.35}
+.st-skipped .step-txt b,.st-reused .step-txt b{color:#A9A58C;font-weight:500}
+.rail-foot{padding:.8rem 1.3rem;border-top:1px solid #3a3f2c;font-size:.78rem;color:#A9A58C}
+.rail-foot button{width:100%;margin-bottom:.6rem}
+
+/* ---------- main ---------- */
+.main{display:grid;grid-template-rows:auto auto 1fr auto;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:.6rem;padding:.75rem 1.4rem;border-bottom:1px solid var(--line);
+  background:var(--paper2);flex-wrap:wrap}
+.tabs{display:flex;gap:.2rem;margin-right:auto}
+.tab{border:0;background:none;padding:.45rem .8rem;border-radius:.5rem;cursor:pointer;color:var(--inkSoft);
+  font-weight:500}
+.tab[aria-selected=true]{background:var(--sage);color:var(--oliveDeep)}
+.btn{border:1px solid var(--line);background:var(--paper);padding:.45rem .85rem;border-radius:.55rem;
+  cursor:pointer;font-weight:500;color:var(--oliveDeep);display:inline-flex;align-items:center;gap:.4rem}
+.btn:hover{border-color:var(--oliveSoft)}
+.btn.primary{background:var(--leather);border-color:var(--leather);color:var(--cream)}
+.btn.primary:hover{background:var(--oliveDeep)}
+.btn.warn{color:var(--brick)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn kbd{font-family:var(--mono);font-size:.7rem;border:1px solid currentColor;border-radius:.25rem;
+  padding:0 .25rem;opacity:.65}
+.runbar{display:flex;align-items:center;gap:.6rem;padding:.6rem 1.4rem;border-bottom:1px solid var(--line);
+  background:var(--beige);flex-wrap:wrap}
+.runbar select{border:1px solid var(--line);background:var(--paper);border-radius:.5rem;padding:.4rem .5rem;
+  max-width:24rem}
+.pill{font-size:.78rem;padding:.15rem .6rem;border-radius:99px;background:var(--sage);color:var(--oliveDeep)}
+.pill.paused{background:#F4E7C6;color:#6B5320}.pill.failed{background:var(--brickSoft);color:var(--brick)}
+.pill.running{background:var(--chestnut);color:var(--bark)}
+.spacer{flex:1}
+.scale{display:flex;gap:.2rem}
+.scale .btn{padding:.3rem .55rem}
+
+.view{overflow:auto;min-height:0;padding:1.4rem 1.6rem 2rem}
+.stage-head{max-width:72rem;margin-bottom:1.1rem}
+.stage-head .where{font-size:.85rem;color:var(--inkSoft)}
+.stage-head h2{font-family:var(--serif);font-weight:600;font-size:2.05rem;line-height:1.15;margin:.15rem 0 .35rem}
+.stage-head p{margin:0;max-width:46rem;color:#4F523E;font-size:1.02rem}
+.stage-head .meta{margin-top:.6rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.details{display:grid;grid-template-columns:repeat(auto-fill,minmax(30rem,1fr));gap:1rem;max-width:96rem}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:.8rem;padding:1rem 1.15rem;min-width:0}
+.card.wide{grid-column:1/-1}
+.card h3{font-family:var(--serif);font-weight:600;font-size:1.12rem;margin:0 0 .65rem}
+.card .sub{font-size:.84rem;color:var(--inkSoft);margin:-.4rem 0 .65rem}
+.reveal{animation:rise .45s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.empty{max-width:40rem;margin:3rem auto;text-align:center;color:var(--inkSoft)}
+.empty h2{font-family:var(--serif);color:var(--bark);font-size:1.7rem;font-weight:600;margin:0 0 .4rem}
+
+/* detail pieces */
+.hex{font-family:var(--mono);font-size:.86rem;word-break:break-all;letter-spacing:.02em}
+.hash-big{font-family:var(--mono);font-size:1.18rem;line-height:1.7;display:flex;flex-wrap:wrap;gap:.1rem .6rem}
+.hash-big span:first-child{font-weight:700;color:var(--leather)}
+.strip{display:grid;grid-template-columns:repeat(32,1fr);gap:2px;margin:.7rem 0 .4rem;height:1.4rem}
+.strip i{border-radius:2px}
+.muted{color:var(--inkSoft);font-size:.86rem}
+table.kv{width:100%;border-collapse:collapse;font-size:.92rem}
+table.kv td{padding:.45rem .5rem;border-top:1px solid var(--line);vertical-align:top}
+table.kv tr:first-child td{border-top:0}
+table.kv td:first-child{color:var(--inkSoft);white-space:nowrap;width:1%}
+table.kv td.v{font-family:var(--mono);font-size:.84rem;word-break:break-all}
+table.kv td.why{color:var(--inkSoft);font-size:.82rem;width:34%}
+pre.code{background:var(--paper2);border:1px solid var(--line);border-radius:.55rem;padding:.8rem .9rem;margin:0;
+  font-family:var(--mono);font-size:.84rem;white-space:pre-wrap;word-break:break-word;color:#3B3F2C}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:.65rem;align-items:flex-start;padding:.45rem 0;border-top:1px solid var(--line)}
+.checks li:first-child{border-top:0}
+.mk{flex:none;font-size:.74rem;font-weight:600;padding:.12rem .5rem;border-radius:99px;min-width:4.6rem;text-align:center}
+.mk.ok{background:var(--sage);color:var(--oliveDeep)}.mk.no{background:var(--brickSoft);color:var(--brick)}
+.mk.caught{background:var(--leather);color:var(--cream)}.mk.fooled{background:#F4E7C6;color:#6B5320}
+.callout{border-radius:.7rem;padding:.85rem 1rem;background:var(--sage2);border:1px solid var(--sage)}
+.callout.warn{background:#FAF1DE;border-color:#EBD9AE}.callout.err{background:var(--brickSoft);border-color:#E5C4B9}
+.callout b{font-family:var(--serif);font-size:1.02rem}
+.hexdump{font-family:var(--mono);font-size:.84rem;display:grid;grid-template-columns:auto 1fr auto;gap:.15rem 1rem}
+.hexdump .off{color:var(--chestnut)}.hexdump .asc{color:var(--inkSoft)}
+.blobbar{display:flex;height:2.4rem;border-radius:.45rem;overflow:hidden;margin:.3rem 0 .7rem;font-size:.75rem}
+.blobbar div{display:grid;place-items:center;color:var(--cream);white-space:nowrap;padding:0 .4rem}
+.chain{display:flex;gap:.5rem;overflow-x:auto;padding-bottom:.3rem}
+.ev{flex:none;width:15.5rem;border:1px solid var(--line);border-radius:.6rem;padding:.6rem .7rem;background:var(--paper2);position:relative}
+.ev+.ev::before{content:"";position:absolute;left:-.55rem;top:50%;width:.55rem;height:1px;background:var(--chestnut)}
+.ev .stg{display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+.ev .stg b{font-size:.86rem;background:var(--leather);color:var(--cream);border-radius:.35rem;padding:.05rem .45rem}
+.ev .row{font-size:.74rem;display:flex;gap:.4rem}
+.ev .row span:first-child{color:var(--inkSoft);width:2.8rem;flex:none}
+.ev .row span:last-child{font-family:var(--mono)}
+.textbox{background:var(--paper2);border:1px solid var(--line);border-radius:.55rem;padding:.8rem .9rem;
+  white-space:pre-wrap;font-size:.98rem;max-height:22rem;overflow:auto}
+.textbox mark{background:#F4E7C6;color:#6B5320;border-radius:.2rem;padding:0 .15rem}
+.textbox .fence{color:var(--brick);font-family:var(--mono);font-size:.82rem}
+.bits{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;width:14rem;flex:none;margin:.2rem 0 .6rem}
+.bits i{aspect-ratio:1;border-radius:2px;background:var(--sage)}
+.bits i.on{background:var(--oliveDeep)}
+.bars{display:grid;gap:.55rem}
+.bar{display:grid;grid-template-columns:8rem 1fr 3.4rem;gap:.6rem;align-items:center;font-size:.92rem}
+.bar .track{height:.85rem;background:var(--sage2);border-radius:99px;position:relative;overflow:visible}
+.bar .fill{height:100%;border-radius:99px;background:var(--oliveSoft)}
+.bar.top .fill{background:var(--leather)}
+.bar .thr{position:absolute;top:-.25rem;bottom:-.25rem;width:2px;background:var(--brick)}
+.bar b{font-family:var(--mono);font-size:.84rem;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.7rem}
+.chip{font-size:.8rem;border:1px solid var(--line);border-radius:99px;padding:.12rem .6rem;background:var(--paper2)}
+.level{font-family:var(--serif);font-size:2.4rem;font-weight:600;color:var(--brick);line-height:1}
+.img{max-width:100%;max-height:26rem;object-fit:contain;border-radius:.5rem;border:1px solid var(--line);display:block}
+.cmp .hex span.d{background:var(--brickSoft);color:var(--brick)}
+.tx dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem .9rem;margin:0;font-size:.9rem}
+.tx dt{color:var(--inkSoft)}.tx dd{margin:0;font-family:var(--mono);font-size:.84rem;word-break:break-all}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.6rem;margin-top:.7rem}
+.stat{background:var(--paper2);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .65rem}
+.stat b{display:block;font-family:var(--serif);font-size:1.35rem}
+.stat span{font-size:.78rem;color:var(--inkSoft)}
+.roots{list-style:none;margin:0;padding:0}
+.roots li{display:flex;gap:.7rem;align-items:center;padding:.4rem 0;border-top:1px solid var(--line);font-size:.88rem;flex-wrap:wrap}
+.roots li:first-child{border-top:0}
+
+/* merkle */
+.treewrap{overflow:auto;border:1px solid var(--line);border-radius:.6rem;background:
+  radial-gradient(circle at 1px 1px,#e6dfc7 1px,transparent 0) 0 0/18px 18px,var(--paper2);padding:.5rem}
+.treewrap svg{display:block}
+.node rect{fill:var(--paper);stroke:var(--oliveSoft);stroke-width:1}
+.node text{font-family:var(--mono);font-size:11px;fill:var(--bark)}
+svg .node text.lbl{font-family:var(--sans);font-size:10.5px;fill:var(--inkSoft)}
+svg .node text.lbl.stage{font-weight:600;fill:var(--oliveDeep)}
+.node.focus rect{fill:var(--sage);stroke:var(--leather)}
+.node.path rect{fill:var(--leather);stroke:var(--oliveDeep)}
+.node.path text{fill:var(--cream)}
+.node.sib rect{stroke:var(--amber);stroke-width:2;stroke-dasharray:4 3}
+.node.root rect{fill:var(--bark);stroke:var(--bark)}
+.node.root text{fill:var(--cream);font-weight:700}
+.node.prom rect{stroke-dasharray:2 3}
+.edge{stroke:#cfc6a6;stroke-width:1.2;fill:none}
+.edge.path{stroke:var(--leather);stroke-width:2.6}
+.lbl{font-family:var(--sans);font-size:10.5px;fill:var(--inkSoft)}
+.lbl.stage{font-weight:600;fill:var(--oliveDeep)}
+.grow{animation:rise .5s ease both}
+.legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.8rem;color:var(--inkSoft);margin:.6rem 0 0}
+.legend span{display:flex;align-items:center;gap:.35rem}
+.legend i{width:.9rem;height:.65rem;border-radius:2px;border:1px solid var(--oliveSoft);background:var(--paper)}
+
+/* terminal */
+.term{background:var(--bark2);color:#E9E3CC;font-family:var(--mono);font-size:.8rem;display:flex;flex-direction:column;
+  border-top:3px solid var(--olive);height:13rem;min-height:0}
+.term.tall{height:26rem}.term.min{height:2.3rem}
+.term-head{display:flex;align-items:center;gap:.8rem;padding:.35rem .9rem;background:#272A1D;font-family:var(--sans);font-size:.8rem;color:#BDB89F}
+.term-head label{display:flex;gap:.3rem;align-items:center;cursor:pointer}
+.term-head button{background:none;border:1px solid #4a503a;color:#CFC9AE;border-radius:.35rem;padding:.05rem .5rem;cursor:pointer}
+.term-body{overflow:auto;padding:.4rem .9rem .8rem;flex:1;white-space:pre-wrap;word-break:break-all}
+.ln{display:flex;gap:.7rem}
+.ln .ts{color:#6f735c;flex:none}
+.ln .tg{flex:none;width:5.4rem;color:#AEB48C}
+.tg-hash{color:#D9C47E!important}.tg-ipfs{color:#8FC0AC!important}.tg-chain{color:#E0A96D!important}
+.tg-ledger{color:#C3CC9B!important}.tg-slm{color:#A9C3D8!important}.tg-error,.tg-ERROR{color:#E8836B!important}
+.tg-tamper{color:#E8836B!important}.tg-warn,.tg-WARNING{color:#E5C07B!important}.tg-http{color:#EDE7D2!important}
+.tg-merkle{color:#B7D08A!important}.tg-crypto{color:#D3B6E0!important}
+.ln.test-PASSED .tx{color:#B7D08A}.ln.test-FAILED .tx,.ln.test-ERROR .tx{color:#E8836B}.ln.test-SKIPPED .tx{color:#8c8a74}
+
+/* tests view */
+.suites{display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));gap:.8rem;max-width:90rem;margin-bottom:1rem}
+.suite{background:var(--paper);border:1px solid var(--line);border-radius:.7rem;padding:.8rem .9rem;display:flex;flex-direction:column;gap:.5rem}
+.suite b{font-family:var(--serif);font-size:1.02rem}
+.suite small{color:var(--inkSoft);font-size:.78rem;font-family:var(--mono)}
+.testterm{background:var(--bark2);color:#E9E3CC;border-radius:.7rem;font-family:var(--mono);font-size:.82rem;
+  height:28rem;overflow:auto;padding:.8rem 1rem;max-width:90rem}
+.score{display:flex;gap:1.4rem;align-items:baseline;margin:.2rem 0 .8rem;font-family:var(--serif)}
+.score b{font-size:2rem}.score .p{color:var(--leather)}.score .f{color:var(--brick)}.score .s{color:var(--inkSoft)}
+
+/* modal */
+dialog{border:0;border-radius:1rem;padding:0;max-width:52rem;width:92vw;background:var(--paper);color:var(--bark);
+  box-shadow:0 30px 80px rgba(30,34,20,.35)}
+dialog::backdrop{background:rgba(31,34,23,.55)}
+.modal{padding:1.4rem 1.6rem}
+.modal h2{font-family:var(--serif);font-weight:600;font-size:1.6rem;margin:0 0 .3rem}
+.samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.55rem;margin:.9rem 0;max-height:19rem;overflow:auto}
+.sample{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .7rem;text-align:left;background:var(--paper2);cursor:pointer}
+.sample[aria-pressed=true]{border-color:var(--leather);background:var(--sage);box-shadow:0 0 0 1px var(--leather)}
+.sample b{display:block;font-size:.86rem;font-family:var(--mono);word-break:break-all}
+.sample span{font-size:.78rem;color:var(--inkSoft)}
+.drop{border:1.5px dashed var(--oliveSoft);border-radius:.7rem;padding:.9rem;text-align:center;color:var(--inkSoft);background:var(--sage2)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem;margin:1rem 0}
+.opts label{display:flex;gap:.5rem;align-items:center;font-size:.92rem}
+.opts select,.opts input[type=range]{width:100%}
+.modal-foot{display:flex;justify-content:flex-end;gap:.6rem;margin-top:.6rem}
+.toast{position:fixed;bottom:1rem;right:1rem;background:var(--bark);color:var(--cream);padding:.6rem 1rem;border-radius:.6rem;
+  font-size:.9rem;z-index:50;max-width:30rem}
+@media (max-width:900px){.app{grid-template-columns:1fr}.rail{display:none}.details{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="Pipeline stages">
+    <div class="brand">
+      <div class="brand-row">
+        <div class="mark" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="#FBF3DD" stroke-width="1.4"><path d="M8 1.5 2.5 4v4c0 3.2 2.4 5.6 5.5 6.5 3.1-.9 5.5-3.3 5.5-6.5V4L8 1.5Z"/><path d="m5.6 8 1.7 1.7L10.6 6"/></svg></div>
+        <h1>FardNama</h1>
+      </div>
+      <p>Inside the system: what happens to one piece of evidence, stage by stage.</p>
+    </div>
+    <div class="services" id="services" aria-label="Services"></div>
+    <ol class="steps" id="steps"></ol>
+    <div class="rail-foot">
+      <button class="btn primary" id="newRunBtn">Start a new run <kbd>N</kbd></button>
+      <div id="footNote">Connecting…</div>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="pipeline" aria-selected="true">Pipeline</button>
+        <button class="tab" role="tab" data-tab="case" aria-selected="false">Case explorer</button>
+        <button class="tab" role="tab" data-tab="tests" aria-selected="false">Live tests</button>
+      </div>
+      <button class="btn" id="exportBtn" title="Save this run as a recording you can replay without the backend">Save recording</button>
+      <label class="btn" title="Replay a saved recording (works offline)">Open recording<input type="file" id="openRec" accept=".json" hidden></label>
+      <div class="scale" aria-label="Text size">
+        <button class="btn" data-scale="-1" aria-label="Smaller text">A−</button>
+        <button class="btn" data-scale="1" aria-label="Larger text">A+</button>
+      </div>
+    </div>
+
+    <div class="runbar" id="runbar">
+      <select id="runSelect" aria-label="Run"></select>
+      <span class="pill" id="runStatus">no run</span>
+      <span class="spacer"></span>
+      <button class="btn primary" id="nextBtn">Next stage <kbd>Space</kbd></button>
+      <button class="btn" id="autoBtn">Run to the end</button>
+      <button class="btn" id="pauseBtn" title="Finish the running stage, then wait">Pause</button>
+      <button class="btn" id="repeatBtn" title="Run the stage you are viewing again (R)">Repeat stage</button>
+      <button class="btn" id="replayBtn" title="Show this stage's output again without re-running it">Replay</button>
+      <button class="btn warn" id="stopBtn">Stop</button>
+    </div>
+
+    <div class="view" id="view" tabindex="-1"></div>
+
+    <div class="term" id="term">
+      <div class="term-head">
+        <b style="color:#E9E3CC">Terminal</b>
+        <label><input type="checkbox" id="showRun" checked> pipeline</label>
+        <label><input type="checkbox" id="showLog" checked> backend log</label>
+        <label><input type="checkbox" id="showTest"> tests</label>
+        <span class="spacer"></span>
+        <button id="termClear">Clear</button>
+        <button id="termSize" title="Toggle terminal height (T)">Resize</button>
+      </div>
+      <div class="term-body" id="termBody" aria-live="off"></div>
+    </div>
+  </section>
+</div>
+
+<dialog id="newRun">
+  <form class="modal" method="dialog" id="newRunForm">
+    <h2>Start a new run</h2>
+    <p class="muted" style="margin:0">Pick a synthetic sample or drop in a file. Use synthetic or public research data only: this screen shows evidence text and hashes.</p>
+    <div class="samples" id="sampleList"></div>
+    <div class="drop" id="drop">Drop a file here, or <label style="color:var(--leather);cursor:pointer;text-decoration:underline">choose one<input type="file" id="fileInput" hidden></label><div id="fileName" class="muted"></div></div>
+    <div class="opts">
+      <label for="caseSel" style="grid-column:1/-1;flex-direction:column;align-items:stretch;gap:.25rem">Case
+        <select id="caseSel"><option value="">Open a new case</option></select></label>
+      <label><input type="checkbox" id="optSummary" checked> Include the SLM summary</label>
+      <label><input type="checkbox" id="optTamper" checked> Include the tamper test</label>
+      <label for="optMode" style="flex-direction:column;align-items:stretch;gap:.25rem">Start
+        <select id="optMode"><option value="step">Pause before every stage</option><option value="auto">Run automatically</option></select></label>
+      <label for="optPace" style="flex-direction:column;align-items:stretch;gap:.25rem">Pause between stages in automatic mode: <span id="paceVal">0.9 s</span>
+        <input type="range" id="optPace" min="0" max="4000" step="100" value="900"></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" id="startRun" value="start">Start run</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tokenDlg">
+  <form class="modal" method="dialog">
+    <h2>Inspector token</h2>
+    <p class="muted">Enter the value of INSPECTOR_TOKEN from the server's .env. It is kept for this browser tab only.</p>
+    <input id="tokenInput" type="password" style="width:100%;padding:.55rem;border:1px solid var(--line);border-radius:.5rem" autocomplete="off">
+    <div class="modal-foot"><button class="btn primary">Connect</button></div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+/* ============================== state ============================== */
+const S = {
+  token: null, offline: false, steps: [], runs: {}, runOrder: [], runId: null,
+  viewing: null, follow: true, cursor: 0, tab: "pipeline", sample: null, file: null,
+  tests: {current: null, lines: [], counts: null, suites: []}, status: {}, es: null,
+};
+const $ = (s, el = document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shortH = (h, n = 10) => !h ? "" : (h.length > 2 * n + 1 ? h.slice(0, n) + "…" + h.slice(-4) : h);
+const fmtT = t => new Date(t).toLocaleTimeString([], {hour12: false}) + "." + String(t % 1000).padStart(3, "0");
+
+/* ============================== api ============================== */
+async function api(path, opts = {}) {
+  const res = await fetch("/api/inspector" + path, {...opts, headers: {"X-Inspector-Token": S.token, ...(opts.headers || {})}});
+  if (res.status === 401) { askToken(); throw new Error("token"); }
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || res.statusText); }
+  return res.json();
+}
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
+}
+function askToken() {
+  const d = $("#tokenDlg"); if (d.open) return;
+  d.showModal();
+  d.onclose = () => { S.token = $("#tokenInput").value.trim(); sessionStorage.setItem("fnToken", S.token); boot(); };
+}
+
+/* ============================== boot ============================== */
+async function boot() {
+  const url = new URL(location.href);
+  if (url.searchParams.get("token")) {
+    sessionStorage.setItem("fnToken", url.searchParams.get("token"));
+    url.searchParams.delete("token"); history.replaceState(null, "", url);
+  }
+  S.token = sessionStorage.getItem("fnToken");
+  if (!S.token) return askToken();
+  try {
+    S.steps = await api("/steps");
+    const latest = (await api("/events?after=999999999")).latest;
+    S.cursor = latest;
+    const runs = await api("/runs");
+    for (const meta of runs.reverse()) {
+      const full = await api("/runs/" + meta.id);
+      ingestRun(full.meta, full.events);
+    }
+    const logs = Object.values(S.runs).flatMap(r => r.events.filter(e => e.kind === "log"));
+    logs.sort((a, b) => a.seq - b.seq).slice(-600).forEach(e => termLine({t: e.t, tag: e.tag, text: e.text, cls: "run"}));
+    if (S.runOrder.length) selectRun(S.runOrder[0]);
+    connect(); refreshStatus(); setInterval(refreshStatus, 20000);
+    $("#footNote").textContent = "Live. Shortcuts: Space next, A run to end, R repeat, ↑↓ browse, T terminal.";
+  } catch (e) { if (e.message !== "token") $("#footNote").textContent = "Cannot reach the backend: " + e.message; }
+  renderAll();
+}
+function connect() {
+  if (S.es) S.es.close();
+  const es = new EventSource(`/api/inspector/stream?after=${S.cursor}&token=${encodeURIComponent(S.token)}`);
+  es.onmessage = m => { const e = JSON.parse(m.data); S.cursor = Math.max(S.cursor, e.seq); onEvent(e); };
+  es.onerror = () => { $("#footNote").textContent = "Connection lost, retrying…"; };
+  es.onopen = () => { $("#footNote").textContent = "Live. Shortcuts: Space next, A run to end, R repeat, ↑↓ browse, T terminal."; };
+  S.es = es;
+}
+async function refreshStatus() {
+  if (S.offline) return;
+  try { S.status = await api("/status"); renderServices(); } catch (e) {}
+}
+
+/* ============================== events ============================== */
+function blankRun(meta) {
+  return {meta, events: [], byStep: {}, status: meta.status, stepStatus: {...(meta.step_status || {})}, current: meta.current, nextStep: null};
+}
+function ingestRun(meta, events) {
+  const fin = JSON.parse(JSON.stringify(meta));
+  const r = S.runs[meta.id] || blankRun({...fin});
+  S.runs[meta.id] = r;
+  if (!S.runOrder.includes(meta.id)) S.runOrder.unshift(meta.id);
+  for (const e of events) applyRunEvent(r, e, false);
+  r.meta = fin; r.status = fin.status; r.stepStatus = {...fin.step_status}; r.current = fin.current;
+  if (fin.status === "paused") r.nextStep = fin.current;
+  return r;
+}
+function applyRunEvent(r, e, live) {
+  r.events.push(e);
+  if (e.kind === "detail" || e.kind === "log") (r.byStep[e.step] ||= []).push(e);
+  if (e.kind === "step_status") { r.stepStatus[e.step] = e.status; if (e.status === "running") { r.current = e.step; r.nextStep = null; r.status = "running"; } }
+  if (e.kind === "paused") { r.status = "paused"; r.nextStep = e.next; r.current = e.next; }
+  if (e.kind === "step_done") { r.meta.step_ms = {...(r.meta.step_ms || {}), [e.step]: e.ms}; }
+  if (["run_done", "run_failed", "run_stopped", "run_started"].includes(e.kind)) {
+    if (e.meta && e.kind !== "run_started") { const id = r.meta.id; Object.assign(r.meta, e.meta); r.meta.id = id; }
+    r.status = {run_done: "done", run_failed: "failed", run_stopped: "stopped", run_started: r.status}[e.kind];
+    if (e.kind === "run_failed") r.error = e.error;
+  }
+}
+function onEvent(e) {
+  if (e.channel === "run") {
+    let r = S.runs[e.run];
+    if (!r) { r = blankRun(e.meta || {id: e.run, filename: "…", step_status: {}}); S.runs[e.run] = r; S.runOrder.unshift(e.run); }
+    applyRunEvent(r, e, true);
+    if (e.kind === "run_started" && e.meta) { r.meta = e.meta; if (!e.meta.parent || e.run !== S.runId) selectRun(e.run); }
+    if (e.kind === "log") termLine({t: e.t, tag: e.tag, text: e.text, cls: "run"});
+    if (e.run === S.runId) {
+      if (S.follow && (e.kind === "step_status" || e.kind === "paused")) { S.viewing = e.step; }
+      if (e.kind === "detail" && e.step === S.viewing) appendDetail(e, true);
+      else if (["step_status", "paused", "run_done", "run_failed", "run_stopped", "run_started"].includes(e.kind)) renderPipeline();
+      renderRunbar(); renderSteps();
+    } else if (e.kind === "run_started") renderRunSelect();
+    if (e.kind === "run_failed") toast("Run stopped: " + e.error);
+  } else if (e.channel === "log") {
+    termLine({t: e.t, tag: e.level === "INFO" ? (e.logger || "log").split(".").pop() : e.level, text: e.text, cls: "log"});
+  } else if (e.channel === "test") onTestEvent(e);
+}
+
+/* ============================== rendering: shell ============================== */
+const run = () => S.runs[S.runId];
+function selectRun(id) { S.runId = id; const r = run(); S.viewing = r ? (r.current || lastDone(r) || "receive") : null; S.follow = true; renderAll(); }
+function lastDone(r) { let last = null; for (const s of S.steps) if (["done", "failed"].includes(r.stepStatus[s.id])) last = s.id; return last; }
+function renderAll() { renderSteps(); renderRunSelect(); renderRunbar(); renderServices(); renderView(); }
+function renderServices() {
+  const st = S.status, el = $("#services");
+  const items = [["database", "Database", d => d.dialect], ["storage", "IPFS", d => d.kind === "local files" ? "local files" : `${d.peers ?? "?"} peers, routing ${d.routing}`],
+    ["chain", "Ethereum", d => d.status === "connected" ? `chain ${d.chain_id}, block ${d.block}` : d.status],
+    ["model", "Phi-4-mini", d => d.reachable ? (d.model_available ? "ready" : "not pulled") : "offline"],
+    ["classifier", "Classifier", d => d.ok ? `${d.name} ${d.version}` : "missing"], ["ocr", "OCR", d => d.ok ? "Tesseract " + d.tesseract_version : "missing"]];
+  if (S.offline) { el.innerHTML = `<span class="svc">Replaying a recording</span>`; return; }
+  el.innerHTML = items.map(([k, label, f]) => {
+    const d = st[k]; const cls = !d ? "" : (d.ok ? "ok" : "bad");
+    return `<span class="svc ${cls}" title="${esc(d ? f(d) : "checking")}"><i></i>${label}</span>`;
+  }).join("");
+}
+function renderSteps() {
+  const r = run(), ol = $("#steps");
+  ol.innerHTML = S.steps.map((s, i) => {
+    let st = r ? (r.stepStatus[s.id] || "pending") : "pending";
+    if (r && r.status === "paused" && r.nextStep === s.id) st = "next";
+    const ms = r && r.meta.step_ms && r.meta.step_ms[s.id];
+    const label = {done: ms != null ? `${ms} ms` : "done", running: "running…", failed: "failed", skipped: "skipped", reused: "reused from earlier run", next: "next", pending: ""}[st];
+    const mark = st === "done" ? "✓" : st === "failed" ? "!" : i + 1;
+    return `<li class="st-${st}"><button class="step-btn ${S.viewing === s.id ? "viewing" : ""}" data-step="${s.id}" aria-current="${S.viewing === s.id}">
+      <span class="dot">${mark}</span><span class="step-txt"><b>${esc(s.title)}</b><small>${esc(label)}</small></span></button></li>`;
+  }).join("");
+}
+function renderRunSelect() {
+  const sel = $("#runSelect");
+  sel.innerHTML = S.runOrder.map(id => {
+    const r = S.runs[id], m = r.meta;
+    const how = m.parent ? `repeat of ${m.parent.replace("run-", "run ")}` : (m.existing_case ? "added to a case" : "new case");
+    return `<option value="${id}" ${id === S.runId ? "selected" : ""}>Run ${m.number ?? id}: ${esc(m.filename)} (${how})</option>`;
+  }).join("") || `<option>No runs yet</option>`;
+}
+function renderRunbar() {
+  const r = run(), st = r ? r.status : "none";
+  const pill = $("#runStatus");
+  pill.className = "pill " + st;
+  pill.textContent = !r ? "no run" : st === "paused" ? `paused before “${title(r.nextStep)}”` : st === "failed" ? "stopped with an error" : st;
+  const live = r && !S.offline && ["paused", "running", "created"].includes(st);
+  $("#nextBtn").disabled = !live || st !== "paused";
+  $("#autoBtn").disabled = !live;
+  $("#pauseBtn").disabled = !live || st !== "running";
+  $("#stopBtn").disabled = !live;
+  $("#repeatBtn").disabled = !r || S.offline || !S.viewing;
+  $("#replayBtn").disabled = !r || !S.viewing;
+  $("#exportBtn").disabled = !r;
+}
+const title = id => (S.steps.find(s => s.id === id) || {}).title || id || "";
+
+/* ============================== rendering: views ============================== */
+function renderView() {
+  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", t.dataset.tab === S.tab);
+  $("#runbar").style.display = S.tab === "pipeline" ? "" : "none";
+  if (S.tab === "pipeline") renderPipeline(); else if (S.tab === "case") renderCaseView(); else renderTests();
+}
+function renderPipeline(animate = false) {
+  if (S.tab !== "pipeline") return;
+  const r = run(), v = $("#view");
+  if (!r) {
+    v.innerHTML = `<div class="empty"><h2>Nothing has run yet</h2><p>Start a run to push one file through every stage: hashing, encryption, IPFS, the custody ledger, the Merkle tree, the blockchain, analysis and the summary.</p><button class="btn primary" onclick="openNewRun()">Start a new run</button></div>`;
+    return;
+  }
+  const idx = S.steps.findIndex(s => s.id === S.viewing), s = S.steps[idx] || S.steps[0];
+  const st = r.stepStatus[s.id] || "pending", ms = r.meta.step_ms && r.meta.step_ms[s.id];
+  const isNext = r.status === "paused" && r.nextStep === s.id;
+  const stLabel = isNext ? `<span class="pill paused">waiting: press Next stage</span>` :
+    {done: `<span class="pill">done in ${ms ?? "?"} ms</span>`, running: `<span class="pill running">running</span>`, failed: `<span class="pill failed">failed</span>`,
+     skipped: `<span class="pill">skipped</span>`, reused: `<span class="pill">reused: this run continues an earlier one</span>`, pending: `<span class="pill">not reached yet</span>`}[st] || "";
+  const followNote = !S.follow && ["running", "paused"].includes(r.status) ? `<button class="btn" onclick="S.follow=true;S.viewing=run().current;renderAll()">Follow the live stage</button>` : "";
+  v.innerHTML = `<div class="stage-head">
+      <div class="where">Stage ${idx + 1} of ${S.steps.length}, ${s.scope === "case" ? "for the whole case" : "for this evidence item"}. Run ${r.meta.number}, ${esc(r.meta.filename)}${r.meta.case_id ? `, case ${esc(r.meta.case_id.slice(0, 8))}` : ""}</div>
+      <h2>${esc(s.title)}</h2><p>${esc(s.about)}</p>
+      <div class="meta">${stLabel}${followNote}${r.error && st === "failed" ? `<span class="pill failed">${esc(r.error)}</span>` : ""}</div></div>
+    <div class="details" id="details"></div>`;
+  const items = (r.byStep[s.id] || []).filter(e => e.kind === "detail");
+  if (!items.length) {
+    $("#details").innerHTML = `<div class="card wide placeholder"><p class="muted" style="margin:0">${isNext ? "This stage runs when you press Next stage (Space)." : st === "pending" ? "This stage has not run in this run yet." : st === "reused" ? "This stage ran in the earlier run; its results were reused." : "Waiting for output…"}</p></div>`;
+  }
+  items.forEach((e, i) => appendDetail(e, animate, i));
+}
+function appendDetail(e, animate, i = 0) {
+  const box = $("#details"); if (!box) return;
+  const ph = box.querySelector(".placeholder"); if (ph) ph.remove();
+  const card = document.createElement("div");
+  const fn = R[e.view] || R.note;
+  const out = fn(e.data || {}, e);
+  card.className = "card " + (out.wide ? "wide" : "") + (animate ? " reveal" : "");
+  card.dataset.seq = e.seq;
+  if (animate) card.style.animationDelay = (i * 0.35) + "s";
+  card.innerHTML = (e.title ? `<h3>${esc(e.title)}</h3>` : "") + out.html;
+  box.appendChild(card);
+  if (out.after) out.after(card);
+}
+
+/* ---- one renderer per detail view ---- */
+const R = {
+  note: d => ({html: `<div class="callout">${esc(d.text)}</div>`}),
+  warning: d => ({html: `<div class="callout warn">${esc(d.text)}</div>`}),
+  error: d => ({html: `<div class="callout err">${esc(d.text)}</div>`, wide: true}),
+  code: d => ({html: `<pre class="code">${esc(d.text)}</pre>`}),
+  text: d => ({html: `<div class="textbox">${esc(d.text) || "<span class='muted'>(no readable text)</span>"}</div><p class="muted">${esc(d.note)}</p>`}),
+  image: d => ({html: d.src ? `<img class="img" src="${d.src}" alt="${esc(d.caption)}"><p class="muted">${esc(d.caption)}</p>` : `<p class="muted">No preview.</p>`}),
+  kv: d => ({html: `<table class="kv">${(d.rows || []).map(([k, v, why]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td><td class="why">${esc(why)}</td></tr>`).join("")}</table>`, wide: (d.rows || []).length > 4}),
+  checks: d => ({html: `<ul class="checks">${(d.checks || []).map(c => {
+      let cls, word;
+      if (d.expect_fail) { if (c.ok) { cls = "fooled"; word = "missed it"; } else { cls = "caught"; word = "caught"; } }
+      else { cls = c.ok ? "ok" : "no"; word = c.ok ? "pass" : "fail"; }
+      return `<li><span class="mk ${cls}">${word}</span><span>${esc(c.label)}</span></li>`; }).join("")}</ul>`}),
+  hexdump: d => {
+    const bytes = d.hex.match(/../g) || [], rows = [];
+    for (let i = 0; i < bytes.length; i += 16) rows.push(`<span class="off">${i.toString(16).padStart(4, "0")}</span><span>${bytes.slice(i, i + 16).join(" ")}</span><span class="asc">${esc(d.ascii.slice(i, i + 16))}</span>`);
+    return {html: `<div class="hexdump">${rows.join("")}</div><p class="muted">Recognised: ${esc(d.signature)}</p>`};
+  },
+  hash: d => ({html: `<div class="hash-big">${(d.hex.match(/.{8}/g) || []).map(g => `<span>${g}</span>`).join("")}</div>${strip(d.hex)}<p class="muted">${esc(d.note)}. The first eight characters are what the rest of this screen uses as a short name.</p>`, wide: true}),
+  compare: d => {
+    const a = d.a, b = d.b; let hb = "";
+    for (let i = 0; i < b.length; i++) hb += a[i] === b[i] ? b[i] : `<span class="d">${b[i]}</span>`;
+    return {html: `<div class="cmp"><p class="muted" style="margin:0">${esc(d.a_label)}</p><div class="hex">${a}</div><p class="muted" style="margin:.5rem 0 0">${esc(d.b_label)}</p><div class="hex">${hb}</div></div><p><b>${esc(d.note)}</b>. A one-bit change produces an unrelated fingerprint, so any edit to the file is visible.</p>`};
+  },
+  blob: d => {
+    const tot = d.total, w = n => Math.max(6, n / tot * 100);
+    return {html: `<div class="blobbar"><div style="width:${w(1)}%;background:var(--bark)">v${d.version}</div><div style="width:${Math.max(14, w(12))}%;background:var(--olive)">nonce 12 B</div><div style="flex:1;background:var(--leather)">ciphertext ${d.ciphertext_bytes.toLocaleString()} B</div><div style="width:${Math.max(12, w(16))}%;background:var(--brick)">GCM tag 16 B</div></div>
+      <table class="kv"><tr><td>nonce</td><td class="v">${d.nonce}</td></tr><tr><td>tag</td><td class="v">${d.tag}</td></tr>
+      <tr><td>bound to (AAD)</td><td class="v">${esc(d.aad)}</td></tr><tr><td>first 16 bytes, plaintext</td><td class="v">${d.plain_head}</td></tr>
+      <tr><td>first 16 bytes, as stored</td><td class="v">${d.cipher_head}</td></tr><tr><td>address</td><td class="v">${esc(d.cid)}</td></tr>
+      ${d.pinned != null ? `<tr><td>pinned</td><td class="v">${d.pinned ? "yes" : "no"}</td></tr>` : ""}</table>`};
+  },
+  events: d => ({html: `<pre class="code" style="margin-bottom:.7rem">${esc(d.formula)}</pre><div class="chain">${(d.events || []).map(evCard).join("")}</div>`, wide: true}),
+  phash: d => {
+    const bits = [...d.hex].map(c => parseInt(c, 16).toString(2).padStart(4, "0")).join("");
+    return {html: `<div style="display:flex;gap:1.2rem;flex-wrap:wrap;align-items:flex-start"><div class="bits">${[...bits].map(b => `<i class="${b === "1" ? "on" : ""}"></i>`).join("")}</div>
+      <div style="flex:1;min-width:14rem"><div class="hex">${d.hex}</div><p class="muted">Built from the image's low-frequency structure, so resizing or recompressing changes only a few bits. Computed in ${d.ms} ms.</p></div></div>`};
+  },
+  similar: d => ({html: !(d.matches || []).length ? `<div class="callout">No other image in this case looks similar (${d.compared} compared).</div>` :
+    `<ul class="checks">${d.matches.map(m => `<li><span class="mk ${m.verdict === "near_duplicate" ? "caught" : "fooled"}">${m.verdict.replace("_", " ")}</span><span>${m.distance} of 256 bits differ (${(m.distance_fraction * 100).toFixed(1)}%), item ${esc(m.evidence_id.slice(0, 8))}</span></li>`).join("")}</ul>`}),
+  ela: d => ({html: `${d.src ? `<img class="img" src="${d.src}" alt="Original, ELA and heat map">` : ""}<div class="stats">${["mean_error", "p99_error", "max_error"].map(k => `<div class="stat"><b>${d.metrics[k]}</b><span>${k.replace("_", " ")}</span></div>`).join("")}</div><p class="muted">${esc(d.metrics.note)}</p>`, wide: true}),
+  scores: d => {
+    const entries = Object.entries(d.scores || {});
+    return {html: `<div class="bars">${entries.map(([k, v]) => `<div class="bar ${k === d.label ? "top" : ""}"><span>${esc(k.replace("_", " "))}</span><div class="track"><div class="fill" style="width:${v * 100}%"></div>${k === d.label ? `<div class="thr" style="left:${d.threshold * 100}%" title="low-confidence threshold"></div>` : ""}</div><b>${v.toFixed(2)}</b></div>`).join("")}</div>
+      <div class="chips"><span class="chip">classified as <b>${esc(d.label)}</b></span><span class="chip">confidence ${d.confidence.toFixed(2)}</span><span class="chip">${d.low ? "low confidence: needs human review" : `above the ${d.threshold} threshold`}</span><span class="chip">language ${esc(d.language)}</span><span class="chip">${esc(d.model)}</span><span class="chip">${d.ms} ms</span></div>`};
+  },
+  severity: d => ({html: `<div style="display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap"><div class="level">${esc(d.level || "none")}</div><div class="chips" style="margin:0"><span class="chip">${esc(d.status)}</span>${d.provisional ? `<span class="chip">provisional${d.possible_level ? ", could become " + esc(d.possible_level) : ""}</span>` : ""}</div></div>
+    <ul>${(d.rationale || []).map(x => `<li>${esc(typeof x === "string" ? x : JSON.stringify(x))}</li>`).join("")}</ul>`}),
+  tree: d => ({html: `<div class="treewrap" data-tree></div><div class="legend"><span><i style="background:var(--sage);border-color:var(--leather)"></i>this item's events</span><span><i style="background:var(--leather)"></i>proof path</span><span><i style="border:2px dashed var(--amber)"></i>siblings in the proof</span><span><i style="border-style:dashed"></i>promoted unchanged</span></div>
+    <p>Root <span class="hex">${d.root}</span></p>${d.explorer ? "" : `<ul class="checks"><li><span class="mk ${d.proof_ok ? "ok" : "no"}">${d.proof_ok ? "pass" : "fail"}</span><span>The ${d.proof.length} sibling hashes alone rebuild this root from leaf ${d.proof_leaf}: that is all a verifier needs to check one item.</span></li></ul>`}`,
+    wide: true, after: card => drawTree(card.querySelector("[data-tree]"), d)}),
+  roots: d => ({html: `<ul class="roots">${(d.roots || []).map(r => `<li><b>#${r.index}</b><span class="hex">${shortH(r.root, 12)}</span><span class="chip">${r.event_count} events</span>${r.tx_hash ? `<span class="chip">anchored, block ${r.block_number}</span>` : `<span class="chip">not anchored yet</span>`}</li>`).join("")}</ul>`}),
+  tx: d => ({html: `<div class="tx"><dl><dt>call</dt><dd>${esc(d.call || "")}</dd><dt>tx hash</dt><dd>${esc(d.tx_hash)}</dd><dt>block</dt><dd>${esc(d.block)}</dd>
+    ${d.gas_used != null ? `<dt>gas used</dt><dd>${Number(d.gas_used).toLocaleString()}</dd><dt>from</dt><dd>${esc(d.sender)}</dd><dt>to</dt><dd>${esc(d.to)} (EvidenceRegistry)</dd><dt>status</dt><dd>${d.status === 1 ? "success" : "reverted"}</dd>` : ""}
+    ${d.event ? `<dt>event</dt><dd>RootAnchored(${Object.entries(d.event).map(([k, v]) => `${esc(k)}=${esc(shortH(String(v), 8))}`).join(", ")})</dd>` : ""}</dl></div>`, wide: !!d.event}),
+  disclosure: d => ({html: `<p style="margin-top:0">What the victim hands over to prove this one item: its ${d.events} custody events, a proof for each (${d.proof_lengths.join(", ")} hashes), the case salt, the commitment and the root. Nothing about the case's other items.</p>
+    <ul class="checks"><li><span class="mk ${d.consistent ? "ok" : "no"}">${d.consistent ? "pass" : "fail"}</span><span>Chain and proofs rebuild the root ${shortH(d.root)}</span></li>
+    <li><span class="mk ${d.anchored ? "ok" : "no"}">${d.anchored ? "pass" : d.anchored === null ? "n/a" : "fail"}</span><span>That root is anchored on the chain for this commitment</span></li>
+    <li><span class="mk ${d.file_matches ? "ok" : "no"}">${d.file_matches ? "pass" : "fail"}</span><span>The file itself matches the INGEST hash</span></li></ul>`}),
+  prompt: d => ({html: `<details><summary class="muted" style="cursor:pointer">System prompt (fixed, versioned)</summary><pre class="code" style="margin-top:.5rem">${esc(d.system)}</pre></details>
+    <div class="textbox" style="margin-top:.6rem">${highlightPrompt(d.text)}</div><p class="muted">Every line outside the fenced block is written by code from stored results. Phone numbers, CNICs and e-mails were masked before the model sees anything.</p>`, wide: true}),
+  slm: d => ({html: `<div class="textbox">${esc(d.raw)}</div><div class="stats">
+    <div class="stat"><b>${d.total_s}s</b><span>total</span></div><div class="stat"><b>${d.load_s}s</b><span>model load</span></div>
+    <div class="stat"><b>${d.prompt_tokens}</b><span>input tokens in ${d.prompt_s}s</span></div><div class="stat"><b>${d.output_tokens}</b><span>output tokens in ${d.output_s}s</span></div>
+    <div class="stat"><b>${d.rate ?? "?"}</b><span>tokens per second</span></div></div>`}),
+  summary: d => {
+    const r = d.result || {};
+    return {html: `<div class="chips" style="margin:0 0 .6rem"><span class="pill ${r.status === "ready" ? "" : "failed"}">${esc(r.status)}</span>${r.error ? `<span class="chip">${esc(r.error)}</span>` : ""}<span class="chip">${esc((r.model || {}).name)} ${esc((r.model || {}).prompt_version)}</span></div>
+      ${r.summary ? `<p style="font-family:var(--serif);font-size:1.12rem;line-height:1.6;max-width:44rem">${esc(r.summary)}</p>` : `<p class="muted">No summary is shown: a failed summary is never displayed or stored.</p>`}
+      ${(r.missing_info || []).length ? `<b>Missing information</b><ul>${r.missing_info.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<p class="muted">${esc(r.disclaimer)}</p>`, wide: true};
+  },
+};
+function strip(hex) {
+  const shades = ["#E1E8D3", "#C9D1AE", "#AEB48C", "#8E9A63", "#6E7B4B", "#586B3D", "#4A5333", "#2A2E1F"];
+  return `<div class="strip" aria-hidden="true">${(hex.match(/../g) || []).map(b => `<i style="background:${shades[parseInt(b, 16) >> 5]}"></i>`).join("")}</div>`;
+}
+function evCard(e) {
+  return `<div class="ev"><div class="stg"><b>${esc(e.stage)}</b><span class="muted">#${e.case_seq}</span></div>
+    <div class="row"><span>output</span><span>${shortH(e.output_hash, 8)}</span></div>
+    <div class="row"><span>prev</span><span>${shortH(e.prev_entry_hash, 8)}</span></div>
+    <div class="row"><span>entry</span><span><b>${shortH(e.entry_hash, 8)}</b></span></div>
+    <div class="row"><span>time</span><span>${new Date(e.timestamp_ms).toISOString().slice(11, 23)}</span></div></div>`;
+}
+function highlightPrompt(t) {
+  return esc(t).replace(/&lt;&lt;&lt;(BEGIN|END) EVIDENCE&gt;&gt;&gt;/g, m => `<span class="fence">${m}</span>`)
+    .replace(/\[(phone number|CNIC|e-mail)\]/g, m => `<mark>${m}</mark>`);
+}
+
+/* ---- Merkle tree drawing ---- */
+function drawTree(host, d) {
+  const levels = d.levels || []; if (!levels.length) return;
+  const leaves = levels[0].length, gap = 104, nodeW = 88, nodeH = 30, vgap = 78, padX = 30, top = 22;
+  const width = Math.max(520, padX * 2 + (leaves - 1) * gap + nodeW), height = top + (levels.length - 1) * vgap + nodeH + 52;
+  const pos = levels.map(() => []);
+  levels[0].forEach((_, i) => pos[0][i] = padX + nodeW / 2 + i * gap);
+  for (let l = 1; l < levels.length; l++) levels[l].forEach((n, j) => {
+    const a = pos[l - 1][2 * j], b = pos[l - 1][2 * j + 1];
+    pos[l][j] = b === undefined ? a : (a + b) / 2;
+  });
+  const yOf = l => top + (levels.length - 1 - l) * vgap;
+  const path = new Set(), sib = new Set();
+  let p = d.proof_leaf;
+  for (let l = 0; p >= 0 && l < levels.length; l++) {
+    path.add(l + ":" + p);
+    if (l < levels.length - 1) { const s = p % 2 ? p - 1 : p + 1; if (s < levels[l].length) sib.add(l + ":" + s); }
+    p = Math.floor(p / 2);
+  }
+  let edges = "", nodes = "";
+  for (let l = 1; l < levels.length; l++) levels[l].forEach((n, j) => {
+    for (const c of [2 * j, 2 * j + 1]) {
+      if (pos[l - 1][c] === undefined) continue;
+      const onPath = path.has(l + ":" + j) && path.has((l - 1) + ":" + c);
+      const x1 = pos[l][j], y1 = yOf(l) + nodeH, x2 = pos[l - 1][c], y2 = yOf(l - 1);
+      edges += `<path class="edge ${onPath ? "path" : ""} grow" style="animation-delay:${l * .18}s" d="M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}"/>`;
+    }
+  });
+  levels.forEach((lvl, l) => lvl.forEach((n, j) => {
+    const key = l + ":" + j, isRoot = l === levels.length - 1;
+    const ev = l === 0 ? d.events[j] : null;
+    const cls = ["node", "grow", isRoot ? "root" : "", path.has(key) && !isRoot ? "path" : "", sib.has(key) ? "sib" : "", n.promoted ? "prom" : "", ev && ev.focus && !path.has(key) ? "focus" : ""].join(" ");
+    const x = pos[l][j] - nodeW / 2, y = yOf(l);
+    nodes += `<g class="${cls}" style="animation-delay:${l * .18}s"><title>${l === 0 ? `leaf ${j}: ${ev ? ev.stage + ", " + ev.subject : ""}\n` : isRoot ? "root\n" : `level ${l} node ${j}\n`}${n.h}${n.promoted ? "\n(promoted unchanged)" : ""}</title>
+      <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="7"/><text x="${x + nodeW / 2}" y="${y + 19}" text-anchor="middle">${n.h.slice(0, 8)}</text>
+      ${ev ? `<text class="lbl stage" x="${x + nodeW / 2}" y="${y + nodeH + 15}" text-anchor="middle">#${ev.case_seq} ${esc(ev.stage)}</text><text class="lbl" x="${x + nodeW / 2}" y="${y + nodeH + 29}" text-anchor="middle">${esc(ev.subject)}</text>` : ""}
+      ${isRoot ? `<text class="lbl" x="${x + nodeW + 8}" y="${y + 19}">root</text>` : ""}</g>`;
+  }));
+  host.innerHTML = `<svg width="${width}" height="${height}" style="width:100%;min-width:${Math.round(width * 0.7)}px;height:auto" viewBox="0 0 ${width} ${height}" role="img" aria-label="Merkle tree of the case">${edges}${nodes}</svg>`;
+}
+
+/* ============================== terminal ============================== */
+function termLine({t, tag, text, cls, status}) {
+  const body = $("#termBody");
+  const show = {run: $("#showRun").checked, log: $("#showLog").checked, test: $("#showTest").checked}[cls];
+  const div = document.createElement("div");
+  div.className = `ln ${cls}` + (status ? ` test-${status}` : ""); div.dataset.cls = cls;
+  if (!show) div.style.display = "none";
+  div.innerHTML = `<span class="ts">${fmtT(t)}</span><span class="tg tg-${esc(tag)}">${esc(tag)}</span><span class="tx">${esc(text)}</span>`;
+  const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+  body.appendChild(div);
+  while (body.children.length > 1500) body.firstChild.remove();
+  if (atBottom) body.scrollTop = body.scrollHeight;
+}
+function refilterTerm() {
+  const show = {run: $("#showRun").checked, log: $("#showLog").checked, test: $("#showTest").checked};
+  for (const el of $("#termBody").children) el.style.display = show[el.dataset.cls] ? "" : "none";
+}
+
+/* ============================== case explorer ============================== */
+async function renderCaseView(caseId) {
+  const v = $("#view");
+  v.innerHTML = `<div class="stage-head"><h2>Case explorer</h2><p>Look inside any case, including ones uploaded from the app: its custody events, Merkle tree, root history and a fresh check against the blockchain.</p>
+    <div class="meta"><select id="caseList" class="btn" style="min-width:24rem"><option value="">Loading cases…</option></select><button class="btn primary" id="caseLoad">Inspect</button></div></div><div class="details" id="details"></div>`;
+  if (S.offline) { $("#details").innerHTML = `<div class="card wide"><p class="muted">Not available while replaying a recording.</p></div>`; return; }
+  const cases = await api("/cases").catch(() => []);
+  const sel = $("#caseList");
+  sel.innerHTML = cases.map(c => `<option value="${c.case_id}">${c.case_id} (${c.items} item${c.items === 1 ? "" : "s"}, ${c.events} events)</option>`).join("") || `<option value="">No cases yet</option>`;
+  const current = caseId || (run() && run().meta.case_id);
+  if (current) sel.value = current;
+  $("#caseLoad").onclick = () => loadCase(sel.value);
+  if (sel.value) loadCase(sel.value);
+}
+async function loadCase(id) {
+  if (!id) return;
+  const box = $("#details"); box.innerHTML = `<div class="card wide"><p class="muted">Reading the ledger and asking the chain…</p></div>`;
+  try {
+    const c = await api("/cases/" + id);
+    box.innerHTML = "";
+    const checks = [{label: "Custody chains, sequence and stored roots verify", ok: c.verify.ok}, ...c.verify.problems.map(p => ({label: p, ok: false}))];
+    if (c.chain_check) { checks.push({label: `${c.chain_check.checked ?? 0} anchored root(s) match the blockchain`, ok: c.chain_check.ok}); for (const p of c.chain_check.problems) checks.push({label: p, ok: false}); }
+    const add = (view, ttl, data) => appendDetail({view, title: ttl, data, seq: 0}, false);
+    add("checks", "Verification right now", {checks});
+    add("kv", "Case", {rows: [["case commitment", c.commitment, "what the chain knows"], ["salt", c.salt_preview, "kept secret"], ["items", c.items.length, ""], ["custody events", c.events.length, ""]]});
+    if (c.levels.length) add("tree", `Merkle tree (${c.events.length} leaves)`, {levels: c.levels, events: c.events, root: c.levels[c.levels.length - 1][0].h, proof_leaf: -1, proof: [], proof_ok: true, explorer: true});
+    add("roots", "Root history", {roots: c.roots});
+    add("events", "All custody events", {events: c.events, formula: "entry = SHA-256( prev_entry ‖ len(stage) ‖ stage ‖ output_hash ‖ ts_ms )"});
+  } catch (e) { box.innerHTML = `<div class="card wide"><div class="callout err">${esc(e.message)}</div></div>`; }
+}
+
+/* ============================== tests ============================== */
+async function renderTests() {
+  const v = $("#view"), t = S.tests;
+  v.innerHTML = `<div class="stage-head"><h2>Live tests</h2><p>The project's own automated tests, run now on this machine. They use temporary databases, so they never touch the evidence shown in the pipeline.</p></div>
+    <div class="suites" id="suites"></div>
+    <div class="score" id="score"></div><div class="testterm" id="testTerm"></div>`;
+  if (!S.offline && !t.suites.length) t.suites = await api("/tests").catch(() => []);
+  $("#suites").innerHTML = t.suites.map(s => `<div class="suite"><b>${esc(s.title)}</b><small>${esc((s.files || []).join(" ") || "tests/")}</small>
+    <button class="btn ${s.available ? "primary" : ""}" data-suite="${s.id}" ${s.available && !t.running ? "" : "disabled"}>${s.available ? "Run these tests" : "Not available here"}</button></div>`).join("") || `<p class="muted">Test suites are not available in a recording.</p>`;
+  renderScore(); const term = $("#testTerm"); term.innerHTML = "";
+  for (const l of t.lines) term.appendChild(testLineEl(l));
+  term.scrollTop = term.scrollHeight;
+}
+function testLineEl(l) {
+  const d = document.createElement("div"); d.className = "ln" + (l.status ? " test-" + l.status : "");
+  d.innerHTML = `<span class="tx">${esc(l.text)}</span>`; return d;
+}
+function renderScore() {
+  const c = S.tests.counts, el = $("#score"); if (!el) return;
+  el.innerHTML = !c ? "" : `<span><b class="p">${c.passed}</b> passed</span><span><b class="f">${c.failed}</b> failed</span><span><b class="s">${c.skipped}</b> skipped</span>${S.tests.done ? `<span class="muted">${S.tests.done}</span>` : `<span class="muted">running…</span>`}`;
+}
+function onTestEvent(e) {
+  const t = S.tests;
+  if (e.kind === "started") { t.lines = [{text: "$ " + e.command}]; t.counts = {passed: 0, failed: 0, skipped: 0}; t.done = null; t.running = true; if (S.tab === "tests") renderTests(); }
+  if (e.kind === "line") { t.lines.push(e); t.counts = e.counts; const term = $("#testTerm"); if (term && S.tab === "tests") { term.appendChild(testLineEl(e)); term.scrollTop = term.scrollHeight; } renderScore(); }
+  if (e.kind === "finished") { t.counts = e.counts; t.running = false; t.done = `finished in ${e.seconds}s, exit code ${e.exit_code}`; if (S.tab === "tests") renderTests(); }
+  termLine({t: e.t, tag: e.status || "test", text: e.text || (e.kind === "started" ? "$ " + e.command : e.kind === "finished" ? t.done : ""), cls: "test", status: e.status});
+}
+
+/* ============================== new run ============================== */
+async function openNewRun() {
+  if (S.offline) return toast("Close the recording (reload the page) to start live runs.");
+  const dlg = $("#newRun");
+  const [samples, cases] = await Promise.all([api("/samples").catch(() => []), api("/cases").catch(() => [])]);
+  $("#sampleList").innerHTML = samples.map(s => `<button type="button" class="sample" data-name="${esc(s.name)}" aria-pressed="${S.sample === s.name}"><b>${esc(s.name)}</b><span>${esc(s.note || (s.size_bytes / 1024).toFixed(0) + " KB")}</span></button>`).join("") || `<p class="muted">No samples found. Put files in the samples folder, or drop one below.</p>`;
+  const r = run();
+  $("#caseSel").innerHTML = `<option value="">Open a new case</option>` + cases.map(c => `<option value="${c.case_id}">Add to case ${c.case_id.slice(0, 8)} (${c.items} item${c.items === 1 ? "" : "s"})${r && r.meta.case_id === c.case_id ? ", the current run's case" : ""}</option>`).join("");
+  dlg.showModal();
+}
+async function startRun() {
+  const fd = new FormData();
+  if (S.file) fd.append("file", S.file); else if (S.sample) fd.append("sample", S.sample); else return toast("Choose a sample or a file first.");
+  if ($("#caseSel").value) fd.append("case_id", $("#caseSel").value);
+  fd.append("include_summary", $("#optSummary").checked); fd.append("include_tamper", $("#optTamper").checked);
+  fd.append("mode", $("#optMode").value); fd.append("pace_ms", $("#optPace").value);
+  try { const meta = await api("/runs", {method: "POST", body: fd}); S.pendingSelect = meta.id; setTimeout(() => { if (S.runs[meta.id]) selectRun(meta.id); }, 400); }
+  catch (e) { toast("Could not start: " + e.message); }
+}
+async function control(action, extra = "") {
+  const r = run(); if (!r || S.offline) return;
+  try {
+    const meta = await api(`/runs/${r.meta.id}/${action}${extra}`, {method: "POST"});
+    if (action === "repeat") { toast(`Started run ${meta.number}: it stops just before “${title(S.viewing)}”.`); setTimeout(() => selectRun(meta.id), 500); }
+  } catch (e) { toast(e.message); }
+}
+
+/* ============================== recordings ============================== */
+async function exportRun() {
+  const r = run(); if (!r) return;
+  const data = S.offline ? {format: "fardnama-inspector-recording", version: 1, run: r.meta, steps: S.steps, events: r.events} : await api(`/runs/${r.meta.id}/export`);
+  const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `fardnama-run-${r.meta.number}-${(r.meta.filename || "").replace(/[^\w.-]+/g, "_")}.json`; a.click();
+}
+async function openRecording(file) {
+  const rec = JSON.parse(await file.text());
+  if (rec.format !== "fardnama-inspector-recording") return toast("That file is not an inspector recording.");
+  if (S.es) S.es.close();
+  S.offline = true; S.steps = rec.steps; S.runs = {}; S.runOrder = [];
+  const meta = {...rec.run, id: "rec-" + rec.run.id};
+  const r = blankRun(meta); S.runs[meta.id] = r; S.runOrder = [meta.id];
+  for (const e of rec.events) { applyRunEvent(r, e, false); if (e.kind === "log") termLine({t: e.t, tag: e.tag, text: e.text, cls: "run"}); }
+  r.status = "done"; r.stepStatus = {...rec.run.step_status};
+  $("#footNote").textContent = "Replaying a recording: no backend needed. Reload the page to go live.";
+  selectRun(meta.id);
+}
+
+/* ============================== wiring ============================== */
+document.addEventListener("click", e => {
+  const stepBtn = e.target.closest(".step-btn");
+  if (stepBtn) { S.viewing = stepBtn.dataset.step; const r = run(); S.follow = !r || S.viewing === r.current; S.tab = "pipeline"; renderAll(); return; }
+  const tab = e.target.closest(".tab"); if (tab) { S.tab = tab.dataset.tab; renderView(); return; }
+  const sample = e.target.closest(".sample");
+  if (sample) { S.sample = sample.dataset.name; S.file = null; $("#fileName").textContent = ""; for (const b of document.querySelectorAll(".sample")) b.setAttribute("aria-pressed", b === sample); return; }
+  const suite = e.target.closest("[data-suite]");
+  if (suite && !suite.disabled) { api(`/tests/${suite.dataset.suite}`, {method: "POST"}).catch(err => toast(err.message)); return; }
+  const sc = e.target.closest("[data-scale]");
+  if (sc) { const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale")) || 1; document.documentElement.style.setProperty("--scale", Math.min(1.6, Math.max(.8, cur + sc.dataset.scale * .1)).toFixed(2)); }
+});
+$("#runSelect").onchange = e => selectRun(e.target.value);
+$("#newRunBtn").onclick = openNewRun;
+$("#nextBtn").onclick = () => control("next");
+$("#autoBtn").onclick = () => control("auto");
+$("#pauseBtn").onclick = () => control("pause");
+$("#stopBtn").onclick = () => control("stop");
+$("#repeatBtn").onclick = () => S.viewing && control("repeat", "?step=" + S.viewing);
+$("#replayBtn").onclick = () => renderPipeline(true);
+$("#exportBtn").onclick = exportRun;
+$("#openRec").onchange = e => e.target.files[0] && openRecording(e.target.files[0]);
+$("#newRunForm").onsubmit = e => { if (e.submitter && e.submitter.value === "start") startRun(); };
+$("#fileInput").onchange = e => { S.file = e.target.files[0]; S.sample = null; $("#fileName").textContent = S.file ? S.file.name : ""; for (const b of document.querySelectorAll(".sample")) b.setAttribute("aria-pressed", "false"); };
+$("#optPace").oninput = e => $("#paceVal").textContent = (e.target.value / 1000).toFixed(1) + " s";
+const drop = $("#drop");
+drop.ondragover = e => { e.preventDefault(); drop.style.borderColor = "var(--leather)"; };
+drop.ondragleave = () => drop.style.borderColor = "";
+drop.ondrop = e => { e.preventDefault(); drop.style.borderColor = ""; S.file = e.dataTransfer.files[0]; S.sample = null; $("#fileName").textContent = S.file ? S.file.name : ""; };
+$("#showRun").onchange = $("#showLog").onchange = $("#showTest").onchange = refilterTerm;
+$("#termClear").onclick = () => $("#termBody").innerHTML = "";
+const sizes = ["", "tall", "min"]; let sizeI = 0;
+$("#termSize").onclick = () => { $("#term").classList.remove("tall", "min"); sizeI = (sizeI + 1) % 3; if (sizes[sizeI]) $("#term").classList.add(sizes[sizeI]); };
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input,select,textarea,dialog")) return;
+  const r = run();
+  if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); if (r && r.status === "paused") control("next"); }
+  else if (e.key === "a" || e.key === "A") control("auto");
+  else if (e.key === "r" || e.key === "R") $("#repeatBtn").click();
+  else if (e.key === "n" || e.key === "N") openNewRun();
+  else if (e.key === "t" || e.key === "T") $("#termSize").click();
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const i = S.steps.findIndex(s => s.id === S.viewing) + (e.key === "ArrowDown" ? 1 : -1);
+    if (S.steps[i]) { S.viewing = S.steps[i].id; S.follow = r && S.viewing === r.current; renderAll(); }
+  }
+});
+boot();
+</script>
+</body>
+</html>
