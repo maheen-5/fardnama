@@ -30,6 +30,7 @@ MANIFEST
 #   Usually these files are written by a python script from a template
 #   before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
+!frontend/windows/runner/runner.exe.manifest
 *.spec
 
 # Installer logs
@@ -232,3 +233,10 @@ deployment/ipfs/swarm.key
 
 
 !frontend/lib/
+
+secrets/
+backend/secrets/
+*.kek
+backend/data/
+.env
+.venv/

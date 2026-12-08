@@ -1,0 +1,3 @@
+original_label,meaning,target_label,note
+threat,Jigsaw threat=1,Threat,"only threat=1 and identity_hate=1 rows are loaded; threat=1 takes priority over identity_hate=1 (a row with both flags is a Threat); other Jigsaw rows are not used (S3 covers English)"
+identity_hate,Jigsaw identity_hate=1,Hate_speech,"first English Hate_speech data in FardNama; threat=1 takes priority over identity_hate=1"

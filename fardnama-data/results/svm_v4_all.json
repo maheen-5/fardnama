@@ -1,0 +1,607 @@
+{
+  "config": "all",
+  "dataset": "v4",
+  "excluded_sources": [],
+  "rows": {
+    "train": 121999,
+    "val": 14884,
+    "test": 14887
+  },
+  "labels": [
+    "Threat",
+    "Hate_speech",
+    "Harassment",
+    "Neutral"
+  ],
+  "tuning": [
+    {
+      "C": 0.1,
+      "val_macro_f1": 0.6992,
+      "seconds": 234.4
+    },
+    {
+      "C": 0.3,
+      "val_macro_f1": 0.6927,
+      "seconds": 249.8
+    },
+    {
+      "C": 1.0,
+      "val_macro_f1": 0.6768,
+      "seconds": 269.5
+    },
+    {
+      "C": 3.0,
+      "val_macro_f1": 0.658,
+      "seconds": 302.3
+    }
+  ],
+  "best_C": 0.1,
+  "calibration": {
+    "method": "sigmoid",
+    "fit_on": "val"
+  },
+  "sklearn_version": "1.8.0",
+  "test_macro_f1": 0.6902,
+  "test_report": {
+    "Threat": {
+      "precision": 0.42857142857142855,
+      "recall": 0.6107142857142858,
+      "f1-score": 0.5036818851251841,
+      "support": 280.0
+    },
+    "Hate_speech": {
+      "precision": 0.6984924623115578,
+      "recall": 0.5119705340699816,
+      "f1-score": 0.5908607863974495,
+      "support": 543.0
+    },
+    "Harassment": {
+      "precision": 0.7203117835855112,
+      "recall": 0.7157175398633258,
+      "f1-score": 0.7180073126142597,
+      "support": 2195.0
+    },
+    "Neutral": {
+      "precision": 0.9465950121756654,
+      "recall": 0.9497851546044317,
+      "f1-score": 0.9481874001177559,
+      "support": 11869.0
+    },
+    "accuracy": 0.8929267145831934,
+    "macro avg": {
+      "precision": 0.6984926716610407,
+      "recall": 0.6970468785630062,
+      "f1-score": 0.6901843460636623,
+      "support": 14887.0
+    },
+    "weighted avg": {
+      "precision": 0.8944382327882278,
+      "recall": 0.8929267145831934,
+      "f1-score": 0.8928548826516297,
+      "support": 14887.0
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "Threat",
+      "Hate_speech",
+      "Harassment",
+      "Neutral"
+    ],
+    "matrix": [
+      [
+        171,
+        3,
+        66,
+        40
+      ],
+      [
+        6,
+        278,
+        191,
+        68
+      ],
+      [
+        28,
+        68,
+        1571,
+        528
+      ],
+      [
+        194,
+        49,
+        353,
+        11273
+      ]
+    ]
+  },
+  "by_language": {
+    "english": {
+      "rows": 11964,
+      "macro_f1": 0.6548,
+      "per_class": {
+        "Threat": {
+          "precision": 0.6338028169014085,
+          "recall": 0.375,
+          "f1-score": 0.4712041884816754,
+          "support": 120.0
+        },
+        "Hate_speech": {
+          "precision": 0.7239819004524887,
+          "recall": 0.40609137055837563,
+          "f1-score": 0.5203252032520326,
+          "support": 394.0
+        },
+        "Harassment": {
+          "precision": 0.6637931034482759,
+          "recall": 0.66189111747851,
+          "f1-score": 0.6628407460545194,
+          "support": 1396.0
+        },
+        "Neutral": {
+          "precision": 0.9540856031128405,
+          "recall": 0.9755321265168092,
+          "f1-score": 0.9646896823054982,
+          "support": 10054.0
+        },
+        "accuracy": 0.9141591440989636,
+        "macro avg": {
+          "precision": 0.7439158559787534,
+          "recall": 0.6046286536384238,
+          "f1-score": 0.6547649550234313,
+          "support": 11964.0
+        },
+        "weighted avg": {
+          "precision": 0.9094230218084872,
+          "recall": 0.9141591440989636,
+          "f1-score": 0.9098853544041032,
+          "support": 11964.0
+        }
+      }
+    },
+    "roman_urdu": {
+      "rows": 1319,
+      "macro_f1": 0.8306,
+      "per_class": {
+        "Hate_speech": {
+          "precision": 0.6666666666666666,
+          "recall": 0.7919463087248322,
+          "f1-score": 0.7239263803680982,
+          "support": 149.0
+        },
+        "Harassment": {
+          "precision": 0.9009661835748792,
+          "recall": 0.8215859030837004,
+          "f1-score": 0.8594470046082949,
+          "support": 454.0
+        },
+        "Neutral": {
+          "precision": 0.9102384291725105,
+          "recall": 0.9064245810055865,
+          "f1-score": 0.9083275017494752,
+          "support": 716.0
+        },
+        "micro avg": {
+          "precision": 0.8742331288343558,
+          "recall": 0.8642911296436695,
+          "f1-score": 0.86923370186809,
+          "support": 1319.0
+        },
+        "macro avg": {
+          "precision": 0.8259570931380188,
+          "recall": 0.8399855976047065,
+          "f1-score": 0.8305669622419561,
+          "support": 1319.0
+        },
+        "weighted avg": {
+          "precision": 0.8795319908747886,
+          "recall": 0.8642911296436695,
+          "f1-score": 0.8706720712809983,
+          "support": 1319.0
+        }
+      }
+    },
+    "urdu_script": {
+      "rows": 1604,
+      "macro_f1": 0.7013,
+      "per_class": {
+        "Threat": {
+          "precision": 0.402555910543131,
+          "recall": 0.7875,
+          "f1-score": 0.53276955602537,
+          "support": 160.0
+        },
+        "Harassment": {
+          "precision": 0.7306666666666667,
+          "recall": 0.7942028985507247,
+          "f1-score": 0.7611111111111111,
+          "support": 345.0
+        },
+        "Neutral": {
+          "precision": 0.8908296943231441,
+          "recall": 0.7424931756141947,
+          "f1-score": 0.8099255583126551,
+          "support": 1099.0
+        },
+        "accuracy": 0.7581047381546134,
+        "macro avg": {
+          "precision": 0.6746840905109805,
+          "recall": 0.7747320247216397,
+          "f1-score": 0.7012687418163788,
+          "support": 1604.0
+        },
+        "weighted avg": {
+          "precision": 0.8076750497182271,
+          "recall": 0.7581047381546134,
+          "f1-score": 0.7717797075330426,
+          "support": 1604.0
+        }
+      }
+    }
+  },
+  "by_source": {
+    "s10_jigsaw_threat": {
+      "rows": 514,
+      "macro_f1": 0.5551,
+      "per_class": {
+        "Threat": {
+          "precision": 0.9375,
+          "recall": 0.375,
+          "f1-score": 0.5357142857142857,
+          "support": 120.0
+        },
+        "Hate_speech": {
+          "precision": 0.9815950920245399,
+          "recall": 0.40609137055837563,
+          "f1-score": 0.5745062836624776,
+          "support": 394.0
+        },
+        "micro avg": {
+          "precision": 0.9715639810426541,
+          "recall": 0.39883268482490275,
+          "f1-score": 0.5655172413793104,
+          "support": 514.0
+        },
+        "macro avg": {
+          "precision": 0.95954754601227,
+          "recall": 0.3905456852791878,
+          "f1-score": 0.5551102846883816,
+          "support": 514.0
+        },
+        "weighted avg": {
+          "precision": 0.9713005180110287,
+          "recall": 0.39883268482490275,
+          "f1-score": 0.5654497860870242,
+          "support": 514.0
+        }
+      }
+    },
+    "s1_roman_urdu_abuse": {
+      "rows": 472,
+      "macro_f1": 0.9979,
+      "per_class": {
+        "Harassment": {
+          "precision": 1.0,
+          "recall": 0.9959016393442623,
+          "f1-score": 0.997946611909651,
+          "support": 244.0
+        },
+        "Neutral": {
+          "precision": 0.9956331877729258,
+          "recall": 1.0,
+          "f1-score": 0.9978118161925602,
+          "support": 228.0
+        },
+        "accuracy": 0.9978813559322034,
+        "macro avg": {
+          "precision": 0.9978165938864629,
+          "recall": 0.9979508196721312,
+          "f1-score": 0.9978792140511056,
+          "support": 472.0
+        },
+        "weighted avg": {
+          "precision": 0.9978906076530235,
+          "recall": 0.9978813559322034,
+          "f1-score": 0.9978814987242766,
+          "support": 472.0
+        }
+      }
+    },
+    "s3_wiki_aggression": {
+      "rows": 11450,
+      "macro_f1": 0.8468,
+      "per_class": {
+        "Harassment": {
+          "precision": 0.804177545691906,
+          "recall": 0.66189111747851,
+          "f1-score": 0.7261296660117879,
+          "support": 1396.0
+        },
+        "Neutral": {
+          "precision": 0.9596868884540117,
+          "recall": 0.9755321265168092,
+          "f1-score": 0.9675446384531913,
+          "support": 10054.0
+        },
+        "micro avg": {
+          "precision": 0.9439704459495118,
+          "recall": 0.9372925764192139,
+          "f1-score": 0.9406196590560498,
+          "support": 11450.0
+        },
+        "macro avg": {
+          "precision": 0.8819322170729589,
+          "recall": 0.8187116219976596,
+          "f1-score": 0.8468371522324896,
+          "support": 11450.0
+        },
+        "weighted avg": {
+          "precision": 0.9407269720788239,
+          "recall": 0.9372925764192139,
+          "f1-score": 0.9381109876647022,
+          "support": 11450.0
+        }
+      }
+    },
+    "s4_farah_zenodo": {
+      "rows": 1139,
+      "macro_f1": 0.6993,
+      "per_class": {
+        "Threat": {
+          "precision": 0.4444444444444444,
+          "recall": 0.4444444444444444,
+          "f1-score": 0.4444444444444444,
+          "support": 9.0
+        },
+        "Harassment": {
+          "precision": 0.7365591397849462,
+          "recall": 0.7942028985507247,
+          "f1-score": 0.7642956764295676,
+          "support": 345.0
+        },
+        "Neutral": {
+          "precision": 0.9050131926121372,
+          "recall": 0.8738853503184714,
+          "f1-score": 0.8891769280622165,
+          "support": 785.0
+        },
+        "accuracy": 0.8463564530289728,
+        "macro avg": {
+          "precision": 0.6953389256138426,
+          "recall": 0.70417756443788,
+          "f1-score": 0.6993056829787428,
+          "support": 1139.0
+        },
+        "weighted avg": {
+          "precision": 0.8503496570907236,
+          "recall": 0.8463564530289728,
+          "f1-score": 0.8478366083380516,
+          "support": 1139.0
+        }
+      }
+    },
+    "s5_rizwan": {
+      "rows": 847,
+      "macro_f1": 0.7575,
+      "per_class": {
+        "Hate_speech": {
+          "precision": 0.6666666666666666,
+          "recall": 0.7919463087248322,
+          "f1-score": 0.7239263803680982,
+          "support": 149.0
+        },
+        "Harassment": {
+          "precision": 0.7602339181286549,
+          "recall": 0.6190476190476191,
+          "f1-score": 0.6824146981627297,
+          "support": 210.0
+        },
+        "Neutral": {
+          "precision": 0.8698347107438017,
+          "recall": 0.8627049180327869,
+          "f1-score": 0.8662551440329218,
+          "support": 488.0
+        },
+        "micro avg": {
+          "precision": 0.8040865384615384,
+          "recall": 0.7898465171192444,
+          "f1-score": 0.7969029184038118,
+          "support": 847.0
+        },
+        "macro avg": {
+          "precision": 0.7655784318463744,
+          "recall": 0.7578996152684128,
+          "f1-score": 0.7575320741879166,
+          "support": 847.0
+        },
+        "weighted avg": {
+          "precision": 0.8069206552341512,
+          "recall": 0.7898465171192444,
+          "f1-score": 0.7956371045774329,
+          "support": 847.0
+        }
+      }
+    },
+    "s9_amjad_threat": {
+      "rows": 465,
+      "macro_f1": 0.5436,
+      "per_class": {
+        "Threat": {
+          "precision": 0.40131578947368424,
+          "recall": 0.8079470198675497,
+          "f1-score": 0.5362637362637362,
+          "support": 151.0
+        },
+        "Neutral": {
+          "precision": 0.8227848101265823,
+          "recall": 0.4140127388535032,
+          "f1-score": 0.5508474576271186,
+          "support": 314.0
+        },
+        "micro avg": {
+          "precision": 0.5454545454545454,
+          "recall": 0.5419354838709678,
+          "f1-score": 0.5436893203883495,
+          "support": 465.0
+        },
+        "macro avg": {
+          "precision": 0.6120502998001333,
+          "recall": 0.6109798793605264,
+          "f1-score": 0.5435555969454274,
+          "support": 465.0
+        },
+        "weighted avg": {
+          "precision": 0.6859206765382219,
+          "recall": 0.5419354838709678,
+          "f1-score": 0.5461116685392245,
+          "support": 465.0
+        }
+      }
+    }
+  },
+  "top_features": {
+    "Harassment": [
+      "char__uck",
+      "char__ck",
+      "word__bharwe",
+      "word__idiot",
+      "char__fuc",
+      "word__moron",
+      "word__you",
+      "char__uc",
+      "word__bhaunk",
+      "char__fuck",
+      "word__bc",
+      "char__shit",
+      "word__charsi",
+      "word__koi sense",
+      "word__hell"
+    ],
+    "Hate_speech": [
+      "word__halala",
+      "word__gay",
+      "word__hijra",
+      "char__\"\"",
+      "word__khusray",
+      "word__randi",
+      "char__ \" ",
+      "char__.1",
+      "word__yahodi",
+      "word__jew",
+      "char__\" ",
+      "char__ \"",
+      "char__gg",
+      "word__yahoodi",
+      "char__di "
+    ],
+    "Neutral": [
+      "char__ :",
+      "char__ w",
+      "char__on",
+      "word__دل",
+      "word__thank you",
+      "word__thank",
+      "char__re",
+      "char__ `",
+      "char__ (",
+      "char__ed",
+      "char__? ",
+      "char__t ",
+      "word__for your",
+      "word__but",
+      "word__cool"
+    ],
+    "Threat": [
+      "char__ے ",
+      "word__die",
+      "word__mar",
+      "word__kill",
+      "char__ ک",
+      "char__ mar",
+      "char__ k",
+      "word__اب",
+      "char__و ",
+      "word__تمہ قتل",
+      "word__tor",
+      "char__i ",
+      "char__ die",
+      "word__مریں",
+      "word__maar"
+    ]
+  },
+  "calibration_quality": {
+    "brier": 0.1473,
+    "ece": 0.0221,
+    "mean_confidence": 0.8854,
+    "low_confidence": {
+      "threshold": 0.5,
+      "rows": 743,
+      "share": 0.0499,
+      "accuracy_below": 0.4051,
+      "accuracy_at_or_above": 0.9186
+    }
+  },
+  "hard_negatives": {
+    "rows": 291,
+    "predicted": {
+      "Harassment": 151,
+      "Neutral": 113,
+      "Hate_speech": 23,
+      "Threat": 4
+    },
+    "false_alarm_rate": 0.6117
+  },
+  "comparison": {
+    "model": "svm_v3_all.joblib",
+    "test_macro_f1": 0.6231,
+    "test_report": {
+      "Threat": {
+        "precision": 0.4300254452926209,
+        "recall": 0.6035714285714285,
+        "f1-score": 0.5022288261515602,
+        "support": 280.0
+      },
+      "Hate_speech": {
+        "precision": 0.6594594594594595,
+        "recall": 0.22467771639042358,
+        "f1-score": 0.33516483516483514,
+        "support": 543.0
+      },
+      "Harassment": {
+        "precision": 0.6788566624632199,
+        "recall": 0.7357630979498861,
+        "f1-score": 0.7061652820288588,
+        "support": 2195.0
+      },
+      "Neutral": {
+        "precision": 0.9463537300922046,
+        "recall": 0.9512174572415536,
+        "f1-score": 0.948779360477331,
+        "support": 11869.0
+      },
+      "accuracy": 0.8864109625848056,
+      "macro avg": {
+        "precision": 0.6786738243268763,
+        "recall": 0.628807425038323,
+        "f1-score": 0.6230845759556463,
+        "support": 14887.0
+      },
+      "weighted avg": {
+        "precision": 0.8867371806098988,
+        "recall": 0.8864109625848056,
+        "f1-score": 0.8822270168855867,
+        "support": 14887.0
+      }
+    },
+    "hard_negatives": {
+      "rows": 291,
+      "predicted": {
+        "Harassment": 149,
+        "Neutral": 116,
+        "Hate_speech": 21,
+        "Threat": 5
+      },
+      "false_alarm_rate": 0.6014
+    }
+  }
+}

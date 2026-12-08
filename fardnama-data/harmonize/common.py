@@ -22,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 INTERIM = ROOT / "data" / "interim"
+OVERRIDES = ROOT / "overrides"
 
 COLUMNS = ["text", "original_text", "label", "original_label", "language", "source", "raw_file"]
 
@@ -81,6 +82,54 @@ def normalize_text(s) -> str:
     s = _URL.sub("<URL>", s)
     s = _MENTION.sub("<USER>", s)
     return _SPACE.sub(" ", s).strip()
+
+
+def apply_overrides(df: pd.DataFrame, source_id: str, filename: str) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Hand relabels (v5). overrides/<filename> has columns text, old_label, new_label; `text` is the
+    original text, compared after normalize_text() on both sides (so invisible characters and spacing do not matter). Matching rows get original_label "override_<new_label>", which the source's
+    mapping file maps back to <new_label>, so every relabel can be traced.
+    Call BEFORE build_interim. Returns (df, overrides, stats); check_overrides() runs after it.
+    Stops with an error if an override matches no row or its row does not carry old_label."""
+    ov = pd.read_csv(OVERRIDES / filename, dtype=str, keep_default_na=False, encoding="utf-8")
+    if ov["text"].duplicated().any():
+        raise ValueError(f"{filename}: duplicate override texts")
+    mapping = load_mapping(source_id)
+    for new in sorted(set(ov["new_label"])):
+        if mapping.get(f"override_{new}") != new:
+            raise ValueError(f"mappings for {source_id} need a row override_{new} -> {new}")
+    df = df.copy()
+    df["original_label"] = df["original_label"].astype(str).str.strip()
+    unmatched, wrong_old = [], []
+    norm = df["original_text"].map(normalize_text)
+    for r in ov.itertuples(index=False):
+        mask = norm == normalize_text(r.text)
+        if not mask.any():
+            unmatched.append(r.text)
+            continue
+        olds = {mapping.get(l) for l in df.loc[mask, "original_label"]}
+        if olds != {r.old_label}:
+            wrong_old.append((r.text, sorted(map(str, olds)), r.old_label))
+            continue
+        df.loc[mask, "original_label"] = f"override_{r.new_label}"
+    stats = {"overrides_total": int(len(ov)), "overrides_unmatched": int(len(unmatched)) + len(wrong_old)}
+    if unmatched or wrong_old:
+        raise ValueError(f"{source_id}: {len(unmatched)} overrides matched no row, {len(wrong_old)} matched a row "
+                         f"whose label is not old_label. First: {(unmatched + wrong_old)[:3]}")
+    return df, ov, stats
+
+
+def check_overrides(df: pd.DataFrame, ov: pd.DataFrame, source_id: str, stats: dict) -> dict:
+    """After build_interim: every override must be present exactly once with its override_ label."""
+    bad = []
+    for r in ov.itertuples(index=False):
+        n = int(((df["text"] == normalize_text(r.text)) & (df["original_label"] == f"override_{r.new_label}")).sum())
+        if n != 1:
+            bad.append((r.text, n))
+    stats["overrides_matched_once"] = int(len(ov) - len(bad))
+    if bad:
+        stats["overrides_unmatched"] = int(len(bad))
+        raise ValueError(f"{source_id}: {len(bad)} overrides do not match exactly one interim row. First: {bad[:3]}")
+    return stats
 
 
 def build_interim(df: pd.DataFrame, source_id: str) -> tuple[pd.DataFrame, dict]:

@@ -3,18 +3,40 @@
 # This file holds only what the code needs. Per-source label mappings live in mappings/*.csv.
 # Change a rule here -> bump `version` -> rebuild the dataset as the matching data/processed/v<version>/.
 
-version: 1
+version: 6
 # Label "None" was renamed to "Neutral" on 2026-10-18: pandas reads the text None in a CSV as a missing value.
-last_updated: "2026-10-13"
+# v2 (2026-11-29): half of the hard-negative set moves into training as Neutral (see hard_negative_sets),
+#                  and a probability calibrator is added on top of the SVM (see baseline.calibration).
+#                  The train/val/test split of every other row is identical to v1, so v1 and v2 test
+#                  results can be compared directly.
+#                  To rebuild v1 exactly: set version: 1 and train_fraction: 0, and remove baseline.calibration.
+# v3 (2026-12-03): Threat data added (s9 Urdu, s10 English, s11 Roman Urdu, AI-assisted, train only).
+#                  Every text that was in v2 keeps its v2 split (baseline.split.freeze_from), so the
+#                  v2 test rows are still in the v3 test set and v2/v3 can be compared on them.
+# v4 (2026-12-06): s10 now also loads Jigsaw identity_hate=1 rows as English Hate_speech (previously
+#                  zero English Hate_speech data existed).
+# v5 (2026-12-06): the team's hand relabels of 198 s9/s4 rows under taxonomy v1.1 (overrides/s9_relabel.csv,
+#                  overrides/s4_relabel.csv, applied in load_s9.py and load_s4.py; traced by override_<label>
+#                  original labels). Split policies are unchanged (s9 published split, freeze_from v2).
+# v6 (2026-12-06): Threat fixes. (1) s9 Threat re-annotation: the team reviewed 300 s9 rows (picked by a
+#                  cross-validated SVM that disagreed with the label) under taxonomy v1.1 and changed 223;
+#                  they are appended to overrides/s9_relabel.csv (323 rows in all). Override texts are now
+#                  matched after normalize_text(). (2) s12 added: Civil Comments (CC0), English, 3,000 Threat
+#                  (threat >= 0.5, 4+ annotators), 3,000 Neutral, plus AMBIGUOUS rows (0.3 <= threat < 0.5)
+#                  that are held out. s12 follows the default stratified split policy.
+# Taxonomy v1.2 (2026-12-08): Doxxing removed from the classifier labels. No source has labelled
+#                  Doxxing rows, so the model could never learn it; it is detected by the pattern-based
+#                  detector (backend/app/services/doxxing.py) and reported next to the label, never as
+#                  the label. No row changes, so the v6 data and models are unchanged (no version bump).
+last_updated: "2026-12-08"
 scheme: single_label        # Section 2: dominant category for the SVM baseline (multi-label planned for the SLM stage)
 
-# Section 1 — the five target categories. Scripts must reject any label not listed here
+# Section 1 — the four target categories (taxonomy v1.2; Doxxing is handled by the pattern detector).
+# Scripts must reject any label not listed here
 # (plus the special AMBIGUOUS tag below).
 labels:
   - id: Threat
     definition: "Explicit or implied statement of intent to cause harm: physical, reputational, financial, or otherwise."
-  - id: Doxxing
-    definition: "Sharing, or threatening to share, someone's private or identifying information without consent."
   - id: Hate_speech
     definition: "Content attacking a person or group based on a protected characteristic (religion, gender, ethnicity, caste, etc.)."
   - id: Harassment
@@ -23,13 +45,13 @@ labels:
     definition: "No harassment-related content present."
 
 # Section 2 — when one sample carries several labels, keep the first one found in this list.
-priority: [Threat, Doxxing, Hate_speech, Harassment, Neutral]
+priority: [Threat, Hate_speech, Harassment, Neutral]
 
 # Section 3 — original labels that do not map cleanly to one category.
 ambiguous:
   tag: AMBIGUOUS
   use_in_training: false
-  rule: "Original label does not map cleanly to one of the five categories; tag for review instead of forcing it into a bucket."
+  rule: "Original label does not map cleanly to one of the four categories; tag for review instead of forcing it into a bucket."
 
 # Section 3 — rows kept out of training but used as an extra evaluation set.
 hard_negative_sets:
@@ -37,10 +59,22 @@ hard_negative_sets:
     source: s5_rizwan
     original_labels: ["4"]          # Profane/Untargeted
     purpose: "Casual profanity a keyword approach would wrongly flag."
+    # v2: this share of the set is added to TRAIN with train_label; the rest stays held out as the
+    # false-alarm test (hard_negatives.csv). Seeded, and separate from the main split.
+    # Why Neutral: the profanity is untargeted, and Harassment requires a targeted person (Section 1).
+    train_fraction: 0.5
+    train_label: Neutral
 
 # Section 4 / 6 — training and reporting rules for the baseline.
 baseline:
   class_weight: balanced
+  # v2: a CalibratedClassifierCV is fitted on the validation set on top of the frozen final SVM,
+  # so the model gives probabilities (docs/interfaces.md: scores and confidence). The label still
+  # comes from the balanced SVM. Sigmoid, not isotonic, because Threat has only 9 validation rows.
+  calibration:
+    method: sigmoid
+    fit_on: val
+  low_confidence_threshold: 0.5   # docs/interfaces.md, low_confidence (open question 1)
   report_per: [class, language, source]
   report_with_and_without: [s1_roman_urdu_abuse]   # suspected synthetic, unconfirmed
   split:
@@ -48,6 +82,10 @@ baseline:
     stratify_on: [label, language]
     ratios: {train: 0.8, val: 0.1, test: 0.1}
     seed: 42
+    # v3: texts already in this earlier version keep their split there. New rows follow their
+    # source's split_policy: train_only, test_only, published (the source's own train file ->
+    # train, its test file -> val/test half and half), or stratified (default, the ratios above).
+    freeze_from: v2
   dedupe:
     within_source: done
     cross_source: done      # harmonize/merge_split.py; 0 duplicates found across sources in v1
@@ -95,8 +133,39 @@ sources:
     name: "Untitled source (dzgzp4d7)"
     status: excluded
     reason: "Link unresolved."
+  - id: s9_amjad_threat
+    name: "Amjad et al. (2021), Urdu Threatening Tweets, FIRE 2022 (GitHub MaazAmjad)"
+    language: urdu_script
+    status: used
+    mapping_file: mappings/s9_amjad_threat.csv
+    license: "Free to use; cite Amjad et al. (2021), IEEE Access 9:128302-128313"
+    split_policy: published         # train.csv -> train; test_labeled.csv -> val/test
+    notes: "Mostly political group threats; some labels look loose. 50-row review pending."
+  - id: s10_jigsaw_threat
+    name: "Jigsaw Toxic Comment Classification (Kaggle), threat=1 and identity_hate=1 rows"
+    language: english
+    status: used
+    mapping_file: mappings/s10_jigsaw_threat.csv
+    license: "Labels CC0; comment text CC-BY-SA 3.0 (Wikipedia)"
+    split_policy: published         # train.csv -> train; test.csv + test_labels.csv -> val/test
+  - id: s12_civil_comments
+    name: "Civil Comments (Kaggle jigsaw-unintended-bias-in-toxicity-classification), English"
+    language: english
+    status: used
+    mapping_file: mappings/s12_civil_comments.csv
+    license: "CC0 (Civil Comments data release)"
+    notes: "Threat = threat >= 0.5 and toxicity_annotator_count >= 4 (seed-42 sample of at most 3000); AMBIGUOUS = 0.3 <= threat < 0.5; Neutral = target < 0.1 and threat < 0.1 (seed-42 sample of 3000)."
+  - id: s11_roman_translit
+    name: "FardNama Roman Urdu set: s9 and Jigsaw TRAIN rows, transliterated/translated with an AI tool"
+    language: roman_urdu
+    status: used
+    synthetic: true
+    mapping_file: mappings/s11_roman_translit.csv
+    license: "Derived from s9 and Jigsaw; same terms. AI assistance disclosed in Form 13."
+    split_policy: train_only        # never in val or test: machine-made text must not be evaluated on
+    notes: "Jigsaw labels rebuilt from the original flags in input.csv meta, not from its label column."
 
 # Section 6 — open decisions. Scripts should not assume an answer until these are filled in.
 open_decisions:
-  doxxing_data: undecided           # no labelled rows in any source
+  doxxing_data: decided             # v1.2: not a classifier label; pattern detector in the backend
   inference_preprocessing: undecided  # s4 is preprocessed, OCR output will be raw

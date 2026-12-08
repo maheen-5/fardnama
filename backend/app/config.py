@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
+DEFAULT_CORS_ORIGINS = "http://localhost:5000,http://127.0.0.1:5000"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -25,13 +27,14 @@ def get_settings() -> Settings:
     app_env = os.getenv("APP_ENV", "development")
     configured_origins = os.getenv("CORS_ORIGINS")
     if configured_origins is None:
-        cors_origins = ["*"] if app_env == "development" else []
-    else:
-        cors_origins = [
-            origin.strip()
-            for origin in configured_origins.split(",")
-            if origin.strip()
-        ]
+        # The Flutter web app runs on a pinned port (5000), so an exact origin can be listed.
+        configured_origins = DEFAULT_CORS_ORIGINS
+    # Credentials (the refresh cookie) are allowed, so "*" is never accepted as an origin.
+    cors_origins = [
+        origin.strip().rstrip("/")
+        for origin in configured_origins.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
 
     return Settings(
         upload_dir=Path(os.getenv("FARDNAMA_UPLOAD_DIR", "data/evidence")),

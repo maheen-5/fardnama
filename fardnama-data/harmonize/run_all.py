@@ -6,10 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import load_s1, load_s3, load_s4, load_s5  # noqa: E402
+import load_s1, load_s3, load_s4, load_s5, load_s9, load_s10, load_s11, load_s12  # noqa: E401,E402
 from common import INTERIM  # noqa: E402
 
-LOADERS = [load_s1, load_s3, load_s4, load_s5]
+LOADERS = [load_s1, load_s3, load_s4, load_s5, load_s9, load_s10, load_s11, load_s12]
 
 
 def main():

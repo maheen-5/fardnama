@@ -38,7 +38,7 @@ def test_known_mappings_match_the_taxonomy_document():
 @pytest.mark.parametrize("labels, expected", [
     ({"Threat", "Hate_speech"}, "Threat"),
     ({"Harassment", "Hate_speech"}, "Hate_speech"),
-    ({"Doxxing", "Harassment"}, "Doxxing"),
+    ({"Threat", "Harassment", "Neutral"}, "Threat"),
     ({"Neutral"}, "Neutral"),
     (set(), "AMBIGUOUS"),
 ])
@@ -53,6 +53,29 @@ def test_normalize_text():
     assert normalize_text("Ｆｕｌｌ") == "Full"  # NFKC folds full-width letters
 
 
+def test_doxxing_is_not_a_classifier_label():
+    # Taxonomy v1.2: Doxxing is found by the backend pattern detector, not by the model.
+    ids = {str(l["id"]) for l in TAX["labels"]}
+    assert "Doxxing" not in ids
+    assert "Doxxing" not in TAX["priority"]
+
+
 def test_ambiguous_rows_are_excluded_from_training():
     assert TAX["ambiguous"]["use_in_training"] is False
     assert (ROOT / "config" / "taxonomy.yaml").exists()
+
+
+def test_hard_negative_sets_are_valid():
+    trainable = {str(lab["id"]) for lab in TAX["labels"]}
+    for hn in TAX.get("hard_negative_sets", []):
+        fraction = hn.get("train_fraction", 0)
+        assert 0 <= fraction < 1
+        if fraction:
+            assert hn["train_label"] in trainable
+
+
+def test_calibration_config():
+    cal = TAX["baseline"].get("calibration")
+    if cal:
+        assert cal["method"] in {"sigmoid", "isotonic"}
+    assert 0 < TAX["baseline"].get("low_confidence_threshold", 0.5) < 1

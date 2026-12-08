@@ -24,7 +24,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 # Allow "from app...." when run as `python demo/demo_core_module.py` from the backend folder.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from app.services.merkle import merkle_root  # noqa: E402
+from app.services.merkle import (  # noqa: E402
+    merkle_proof,
+    merkle_root,
+    new_case_salt,
+    verify_proof,
+)
 
 LINES: list[str] = []
 
@@ -153,35 +158,47 @@ def main() -> int:
             "FardNama" in text or "12345" in text,
         )
 
-        # --- 2. original stored unchanged + tamper detection -------------------------------------
-        say("\n[2] Original stored unchanged; tamper detection")
-        stored = pathlib.Path(args.upload_dir) / f"{body['evidence_id']}.png"
+        # --- 2. custody ledger, encrypted storage and tamper detection -------------------------
+        say("\n[2] Custody ledger, encrypted storage, tamper detection")
+        ledger = body.get("ledger", {})
+        say(f"  case_id                                 : {body.get('case_id')}")
+        say(f"  custody events recorded                 : {ledger.get('events')}")
+        say(f"  Merkle root                             : {ledger.get('root')}")
+        failures += not check(
+            "the case ledger verifies after the upload", ledger.get("verified") is True
+        )
+        failures += not check(
+            "INGEST, COPY, STORE and OCR were recorded (at least 4 events)",
+            (ledger.get("events") or 0) >= 4,
+        )
+        failures += not check(
+            "the working copy hash equals the original hash (exact copy)",
+            body.get("sha256_copy") == local_hash,
+        )
 
-        if stored.exists():
-            stored_bytes = stored.read_bytes()
+        upload_dir = pathlib.Path(args.upload_dir)
+        stored_files = (
+            [p for p in upload_dir.glob("*") if p.is_file()] if upload_dir.is_dir() else []
+        )
+        if stored_files:
             failures += not check(
-                "stored file is byte-for-byte identical to the upload",
-                stored_bytes == png,
-            )
-            failures += not check(
-                "re-hashing the stored file matches the recorded SHA-256",
-                hashlib.sha256(stored_bytes).hexdigest() == body["sha256"],
-            )
-
-            flipped = bytearray(stored_bytes)
-            # Flip a single bit in a COPY; the stored file is not touched.
-            flipped[len(flipped) // 2] ^= 0x01
-            tampered_hash = hashlib.sha256(bytes(flipped)).hexdigest()
-            say(f"  hash after flipping ONE bit in a copy   : {tampered_hash}")
-            failures += not check(
-                "single-bit change produces a different hash (tamper detected)",
-                tampered_hash != body["sha256"],
+                "no stored file contains the plain image (evidence is encrypted)",
+                all(png not in p.read_bytes() for p in stored_files),
             )
         else:
             say(
-                f"  (stored file not found at {stored}; run from the backend "
-                "folder or pass --upload-dir)"
+                f"  (no files found in {upload_dir}; the server may use IPFS, or run this "
+                "from the backend folder / pass --upload-dir)"
             )
+
+        flipped = bytearray(png)
+        flipped[len(flipped) // 2] ^= 0x01  # one bit, in a COPY of the file
+        tampered_hash = hashlib.sha256(bytes(flipped)).hexdigest()
+        say(f"  hash after flipping ONE bit in a copy   : {tampered_hash}")
+        failures += not check(
+            "single-bit change produces a different hash (tamper detected)",
+            tampered_hash != body["sha256"],
+        )
 
         # --- 3. validation rules ----------------------------------------------------------
         say("\n[3] Validation rules")
@@ -242,10 +259,10 @@ def main() -> int:
             and r.json()["ocr_status"] == "not_applicable",
         )
 
-        # --- 4. Merkle prototype -----------------------------------------------------------
+        # --- 4. Per-case salted Merkle tree and proofs (ADR-001 section 6) ---------------------
         say(
-            "\n[4] Merkle-root prototype over uploaded evidence hashes "
-            "(NOT a custody ledger)"
+            "\n[4] Per-case Merkle tree over evidence hashes, with a proof "
+            "(not yet connected to the upload API)"
         )
         hashes = [body["sha256"]]
 
@@ -254,30 +271,46 @@ def main() -> int:
             rr = upload(client, base, f"sample_{n}.png", extra, "image/png")
             hashes.append(rr.json()["sha256"])
 
-        root = merkle_root(hashes)
+        salt = new_case_salt()  # one random salt per case
+        entries = [bytes.fromhex(h) for h in hashes]
+        root = merkle_root(salt, entries)
         say(f"  leaves (evidence SHA-256 values): {len(hashes)}")
 
         for i, h in enumerate(hashes, 1):
             say(f"    leaf {i}: {h}")
 
-        say(f"  Merkle root                     : {root}")
+        say(f"  Merkle root (salted)            : {root.hex()}")
         failures += not check(
             "same leaves give the same root (deterministic)",
-            merkle_root(hashes) == root,
+            merkle_root(salt, entries) == root,
         )
 
-        altered = list(hashes)
-        altered[1] = hashlib.sha256(b"tampered evidence").hexdigest()
-        say(f"  Merkle root after altering leaf 2 : {merkle_root(altered)}")
+        altered = list(entries)
+        altered[1] = hashlib.sha256(b"tampered evidence").digest()
+        say(f"  Merkle root after altering leaf 2 : {merkle_root(salt, altered).hex()}")
         failures += not check(
             "altering one leaf changes the root (tamper-evident)",
-            merkle_root(altered) != root,
+            merkle_root(salt, altered) != root,
         )
         failures += not check(
             "different evidence sets cannot share a root "
             "(no duplicate-leaf ambiguity)",
-            merkle_root(["a", "b", "c"])
-            != merkle_root(["a", "b", "c", "c"]),
+            merkle_root(salt, entries) != merkle_root(salt, entries + [entries[-1]]),
+        )
+        failures += not check(
+            "the same evidence in another case (other salt) gives an unrelated root",
+            merkle_root(new_case_salt(), entries) != root,
+        )
+
+        proof = merkle_proof(salt, entries, 1)
+        say(f"  proof for leaf 2 has {len(proof)} sibling hash(es)")
+        failures += not check(
+            "proof of leaf 2 verifies against the root (selective disclosure)",
+            verify_proof(salt, entries[1], proof, root),
+        )
+        failures += not check(
+            "the same proof is rejected for a different item",
+            not verify_proof(salt, entries[0], proof, root),
         )
 
     say("\n" + "=" * 70)

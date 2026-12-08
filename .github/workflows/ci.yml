@@ -4,7 +4,7 @@
 # into develop or main, and on demand from the Actions tab ("Run workflow").
 #
 # Each job first checks whether its part of the project exists in the repo
-# (backend/, frontend/, contracts/). If a part is not committed yet, the job
+# (backend/, frontend/, blockchain/). If a part is not committed yet, the job
 # prints a notice and passes instead of failing, so the workflow stays usable
 # while modules are still being pushed. As soon as the folder is committed,
 # its lint and tests run automatically.
@@ -29,6 +29,24 @@ jobs:
   backend:
     name: Backend (flake8 + pytest)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fardnama
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fardnama_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fardnama"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      ipfs:
+        image: ipfs/kubo:v0.43.2
+        ports:
+          - 5001:5001
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -68,10 +86,26 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: flake8 backend/ --max-line-length=100 --exclude=.venv,venv,__pycache__
 
+      - name: Wait for the IPFS API
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -sf -X POST http://localhost:5001/api/v0/version > /dev/null; then
+              echo "IPFS API is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::IPFS API did not answer within 60 s"
+          exit 1
+
       - name: Run unit tests (pytest)
         if: steps.detect.outputs.present == 'true'
         working-directory: backend
-        run: python -m pytest tests/ -v --junitxml=../pytest-report.xml
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://fardnama:ci-only@localhost:5432/fardnama_test
+          IPFS_API_URL: http://localhost:5001
+        run: python -m pytest tests/ -v -rs --junitxml=../pytest-report.xml
 
       - name: Upload test report
         if: always() && steps.detect.outputs.present == 'true'
@@ -105,7 +139,11 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         uses: subosito/flutter-action@v2
         with:
+          # Pinned so CI matches the team's local SDK. Unpinned "stable" picked
+          # up a newer release that deprecates package:flutter/material.dart,
+          # failing `flutter analyze` on every PR. Bump this deliberately.
           channel: stable
+          flutter-version: 3.47.7
           cache: true
 
       - name: Get packages
@@ -133,25 +171,27 @@ jobs:
       - name: Detect contracts
         id: detect
         run: |
-          if [ -f contracts/package.json ]; then
+          if [ -f blockchain/package.json ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Contracts skipped::EvidenceRegistry is design-only at Mid-1; contracts/ is added in Final-1."
+            echo "::notice title=Contracts skipped::blockchain/package.json not found in this commit."
           fi
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         if: steps.detect.outputs.present == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: blockchain/package-lock.json
 
       - name: Install and test
         if: steps.detect.outputs.present == 'true'
-        working-directory: contracts
+        working-directory: blockchain
         run: |
           npm ci
-          npx hardhat test
+          npm test
 
   deployment:
     name: Deployment config (compose + shell)
@@ -165,12 +205,15 @@ jobs:
           cp .env.example .env
           mkdir -p deployment/secrets deployment/ipfs
           : > deployment/secrets/fardnama_kek
-          : > deployment/secrets/registrar_key
+          : > deployment/secrets/jwt_secret
           : > deployment/ipfs/swarm.key
           mkdir -p backend
 
-      - name: Validate docker compose
-        run: docker compose -f deployment/docker-compose.yml config --quiet
+      - name: Validate docker compose (all profiles, demo overlay)
+        run: |
+          deployment/up.sh config --quiet
+          deployment/up.sh --profile setup --profile slm config --quiet
+          FARDNAMA_DEMO=1 deployment/up.sh config --quiet
 
       - name: Install shellcheck
         run: |
@@ -179,4 +222,122 @@ jobs:
 
       - name: Shellcheck deployment scripts
         run: |
-          shellcheck deployment/ipfs/init.sh deployment/scripts/gen-secrets.sh
+          shellcheck deployment/ipfs/init.sh deployment/up.sh deployment/scripts/*.sh
+
+  compose-smoke:
+    name: Compose smoke test
+    needs: backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Create env and secrets
+        run: |
+          cp .env.example .env
+          bash deployment/scripts/gen-secrets.sh
+
+      - name: Start the stack
+        run: deployment/up.sh up -d --build
+
+      - name: Wait for the backend
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -sf http://localhost:8000/health > /dev/null; then
+              echo "Backend is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Backend /health did not answer within 180 s"
+          exit 1
+
+      - name: Sign up a test victim
+        id: auth
+        run: |
+          token="$(curl -sf -H 'Content-Type: application/json' \
+            -d '{"email":"ci.smoke@example.org","password":"ci-smoke-passphrase-1"}' \
+            http://localhost:8000/api/auth/signup | jq -r '.access_token // empty')"
+          if [ -z "$token" ]; then
+            echo "::error::sign-up returned no access token"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          # protected routes refuse requests without a token
+          status="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/cases)"
+          [ "$status" = "401" ] || { echo "::error::/api/cases without a token returned $status"; exit 1; }
+
+      - name: Upload evidence and check the ledger
+        id: upload
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          echo "FardNama compose smoke test" > /tmp/smoke.txt
+          response="$(curl -sf -H "Authorization: Bearer $TOKEN" \
+            -F "file=@/tmp/smoke.txt;type=text/plain" -F consent=true \
+            http://localhost:8000/api/evidence/upload)"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.ledger.verified == true' > /dev/null \
+            || { echo "::error::ledger.verified is not true"; exit 1; }
+          case_id="$(echo "$response" | jq -r '.case_id // empty')"
+          if [ -z "$case_id" ]; then
+            echo "::error::case_id is empty"
+            exit 1
+          fi
+          echo "case_id=$case_id" >> "$GITHUB_OUTPUT"
+
+      - name: Detect blockchain
+        id: chain
+        run: |
+          if [ -f blockchain/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Anchoring check skipped::blockchain/package.json not found in this commit."
+          fi
+
+      - name: Deploy EvidenceRegistry with the one-shot setup service
+        if: steps.chain.outputs.present == 'true'
+        run: |
+          bash deployment/scripts/deploy-registry.sh
+          grep -q '^REGISTRY_ADDRESS=0x' .env || { echo "::error::REGISTRY_ADDRESS not written"; exit 1; }
+          # running it again keeps the same contract
+          bash deployment/scripts/deploy-registry.sh | grep -q 'already deployed'
+
+      - name: Wait for the backend again
+        if: steps.chain.outputs.present == 'true'
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -sf http://localhost:8000/health > /dev/null; then
+              echo "Backend is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Backend /health did not answer within 180 s"
+          exit 1
+
+      - name: Upload to the same case and check anchoring
+        if: steps.chain.outputs.present == 'true'
+        env:
+          CASE_ID: ${{ steps.upload.outputs.case_id }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          echo "FardNama compose smoke test, second file" > /tmp/smoke2.txt
+          response="$(curl -sf -H "Authorization: Bearer $TOKEN" \
+            -F "file=@/tmp/smoke2.txt;type=text/plain" -F consent=true \
+            -F "case_id=$CASE_ID" http://localhost:8000/api/evidence/upload)"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.anchor.status == "anchored"' > /dev/null \
+            || { echo "::error::anchor.status is not \"anchored\""; exit 1; }
+
+      - name: Show container state and logs
+        if: failure()
+        run: |
+          deployment/up.sh ps
+          deployment/up.sh logs --tail=200
+
+      - name: Tear down
+        if: always()
+        run: deployment/up.sh down -v

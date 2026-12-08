@@ -1,15 +1,21 @@
 {
   // Run the Flutter app with F5 (needs the "Flutter" VS Code extension).
-  // Pick the configuration from the Run and Debug panel.
+  // Pick the configuration from the Run and Debug panel. Chrome is the demo
+  // target; it is pinned to port 5000, the origin the backend allows (CORS).
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "FardNama app (Chrome)",
+      "name": "FardNama app (Chrome, port 5000)",
       "type": "dart",
       "request": "launch",
       "cwd": "frontend",
       "program": "lib/main.dart",
-      "deviceId": "chrome"
+      "deviceId": "chrome",
+      "args": [
+        "--web-hostname", "localhost",
+        "--web-port", "5000",
+        "--dart-define=API_BASE_URL=http://localhost:8000"
+      ]
     },
     {
       "name": "FardNama app (Windows desktop)",
@@ -17,7 +23,8 @@
       "request": "launch",
       "cwd": "frontend",
       "program": "lib/main.dart",
-      "deviceId": "windows"
+      "deviceId": "windows",
+      "args": ["--dart-define=API_BASE_URL=http://localhost:8000"]
     }
   ]
 }
