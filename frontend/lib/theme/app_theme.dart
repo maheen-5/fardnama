@@ -17,6 +17,21 @@ abstract final class AppTheme {
   static const brick = Color(0xFF7A3B2E);
   static const inkSoft = Color(0xFF6E7057);
 
+  // Status colours for pipeline stages, health tiles and verification badges.
+  static const ok = Color(0xFF4E7A3A);
+  static const okSoft = Color(0xFFE3EDD6);
+  static const warn = Color(0xFFB07A22);
+  static const warnSoft = Color(0xFFF6EBD3);
+  static const off = Color(0xFF9C9A84);
+  static const offSoft = Color(0xFFEDEBDF);
+  static const fail = brick;
+  static const failSoft = Color(0xFFF3E1DC);
+
+  // The operator console uses the same palette on a darker frame.
+  static const console = Color(0xFF262B19);
+  static const consoleSoft = Color(0xFF303621);
+  static const mono = 'monospace';
+
   static ThemeData get theme => ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: beige,
