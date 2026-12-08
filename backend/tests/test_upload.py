@@ -19,6 +19,7 @@ from app.runtime import Runtime, RuntimeNotConfigured, runtime_dependency
 from app.services.classifier_model import ClassifierUnavailable
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.storage import LocalStorage
+from conftest import sign_in
 
 client = TestClient(app)
 
@@ -31,6 +32,15 @@ def runtime(factory, kek, tmp_path):
         session_factory=factory, kek=kek, backend=backend, mode="test")
     yield Runtime(session_factory=factory, kek=kek, backend=backend, mode="test")
     app.dependency_overrides.pop(runtime_dependency, None)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(runtime):
+    """Every request in this file is made by a signed-in victim."""
+    headers, user = sign_in(client)
+    client.headers.update(headers)
+    yield user
+    client.headers.pop("Authorization", None)
 
 
 @pytest.fixture()
@@ -141,17 +151,18 @@ def test_invalid_case_id_is_422(runtime, fake_ocr):
     assert _count(runtime, CaseRow) == 0
 
 
-def test_text_file_is_stored_encrypted_and_recorded(runtime, tmp_path):
-    raw = b"a plain text evidence note"
+def test_text_file_is_stored_encrypted_read_and_classified(runtime, tmp_path, use_tiny_model):
+    raw = b"a plain text evidence note: tujhe maar dunga"
     response = _upload("note.txt", raw)
     assert response.status_code == 201
 
     body = response.json()
     assert body["sha256"] == sha256(raw).hexdigest()
-    assert body["ocr_status"] == "not_applicable"
-    assert body["classification"] == {"status": "not_applicable"}
+    assert body["ocr_status"] == "completed"
+    assert body["extracted_text"] == raw.decode()
+    assert body["classification"]["status"] == "ok"
     assert body["forensics"] == {"status": "not_applicable"}
-    assert body["ledger"]["events"] == 3  # INGEST, COPY, STORE
+    assert body["ledger"]["events"] == 5  # INGEST, COPY, STORE, OCR, CLASSIFY
     assert all(raw not in path.read_bytes() for path in _stored_files(tmp_path))
 
 
@@ -175,7 +186,7 @@ def test_failure_after_ingest_rolls_the_database_back(
         raise RuntimeError("forensics crashed")
 
     monkeypatch.setattr(evidence_api, "analyse_image", boom)
-    failing = TestClient(app, raise_server_exceptions=False)
+    failing = TestClient(app, raise_server_exceptions=False, headers=dict(client.headers))
     response = failing.post(
         "/api/evidence/upload",
         data={"consent": "true"},

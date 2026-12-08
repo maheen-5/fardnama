@@ -1,3 +1,4 @@
+# Start with ./up.sh (it passes the one env file, ../.env, to Compose).
 name: fardnama
 
 services:
@@ -60,7 +61,7 @@ services:
       ["anvil", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--state", "/anvil/state.json", "--state-interval", "30"]
     volumes:
       - anvildata:/anvil
-    # Published to this machine only so npm run deploy:local can reach it
+    # Published to this machine only (npm run deploy:local on the host, debugging)
     ports:
       - "127.0.0.1:8545:8545"
     healthcheck:
@@ -84,7 +85,9 @@ services:
       STORAGE_BACKEND: ipfs
       IPFS_API_URL: http://ipfs:5001
       ETH_RPC_URL: http://ethereum:8545
-      # the ollama service below; a laptop with Ollama installed overrides it in deployment/.env
+      FARDNAMA_KEK_FILE: /run/secrets/fardnama_kek
+      FARDNAMA_JWT_SECRET_FILE: /run/secrets/jwt_secret
+      # the ollama service below; a laptop with Ollama installed sets FARDNAMA_SLM_URL in ../.env
       FARDNAMA_SLM_URL: ${FARDNAMA_SLM_URL:-http://ollama:11434}
       FARDNAMA_CLASSIFIER_MODEL: /models/svm_v6_no_s1.joblib
       # pinned hash of svm_v6_no_s1.joblib; a different file is refused before it is unpickled
@@ -103,16 +106,38 @@ services:
         condition: service_healthy
     secrets:
       - fardnama_kek
-      - registrar_key
-    # No login yet (Section 10): this machine only. From a laptop use an SSH tunnel.
+      - jwt_secret
+    # This machine only. From a laptop use an SSH tunnel (deployment/README.md); the web app
+    # then calls http://localhost:8000, an origin CORS_ORIGINS allows.
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
     networks:
       - fardnama-net
 
+  # One-shot: deploys EvidenceRegistry to the local chain and writes
+  # blockchain/deployments/localhost.json. Run it with ../scripts/deploy-registry.sh, which
+  # also copies the address into ../.env as REGISTRY_ADDRESS and restarts the backend.
+  registry-deploy:
+    image: node:22-alpine
+    profiles: ["setup"]
+    working_dir: /work
+    environment:
+      ETH_RPC_URL: http://ethereum:8545
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npx hardhat run scripts/deploy.js --network localhost"]
+    volumes:
+      - ../blockchain:/work
+      # dependencies stay in a volume, not in the host checkout
+      - registry_node_modules:/work/node_modules
+    depends_on:
+      ethereum:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - fardnama-net
+
   # Self-hosted Phi-4-mini for the Evidence Summarizer. Starts only with the slm profile
-  # (COMPOSE_PROFILES=slm in deployment/.env), so the CI smoke test does not download it.
+  # (COMPOSE_PROFILES=slm in ../.env), so the CI smoke test does not download it.
   ollama:
     image: ollama/ollama:0.40.15
     profiles: ["slm"]
@@ -128,8 +153,8 @@ services:
 secrets:
   fardnama_kek:
     file: ./secrets/fardnama_kek
-  registrar_key:
-    file: ./secrets/registrar_key
+  jwt_secret:
+    file: ./secrets/jwt_secret
 
 volumes:
   pgdata:
@@ -137,6 +162,7 @@ volumes:
   ipfsdata:
   anvildata:
   ollamadata:
+  registry_node_modules:
 
 networks:
   fardnama-net:

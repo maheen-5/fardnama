@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Creates the private IPFS swarm key and the backend secrets (KEK, JWT secret) once.
+# Existing files are never overwritten: replacing fardnama_kek makes stored evidence unreadable.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,12 +33,12 @@ else
   printf 'Already exists: %s\n' "${secrets_dir}/fardnama_kek"
 fi
 
-if [ ! -f "${secrets_dir}/registrar_key" ]; then
-  cat > "${secrets_dir}/registrar_key" <<'EOF'
-# for local Anvil only, paste Anvil dev account #0's private key here; never use a dev key on a public network.
-EOF
-  chmod 600 "${secrets_dir}/registrar_key"
-  printf 'Created %s\n' "${secrets_dir}/registrar_key"
+if [ ! -f "${secrets_dir}/jwt_secret" ]; then
+  # signs the 15-minute access tokens; rotating it signs everyone out
+  openssl rand -hex 32 > "${secrets_dir}/jwt_secret"
+  # 644 for the non-root app user in the container; the 700 parent keeps other host users out.
+  chmod 644 "${secrets_dir}/jwt_secret"
+  printf 'Created %s\n' "${secrets_dir}/jwt_secret"
 else
-  printf 'Already exists: %s\n' "${secrets_dir}/registrar_key"
+  printf 'Already exists: %s\n' "${secrets_dir}/jwt_secret"
 fi

@@ -216,7 +216,7 @@ class EvidencePipeline:
         obj = self.store_object(case_id, evidence_id, "ocr_text", text.encode("utf-8"))
         item = self._s.get(EvidenceRow, obj.subject_id)
         item.cid_extracted_text = obj.cid
-        item.ocr_status = "completed" if text.strip() else "empty"
+        item.ocr_status = "completed" if text.strip() else "no_text"
         self._s.flush()
         return self.ledger.append_event(
             case_id, obj.subject_id, "OCR", bytes.fromhex(obj.sha256)

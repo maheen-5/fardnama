@@ -3,7 +3,10 @@
 For direct use and testing. The upload pipeline calls app.services.classification.classify_text()
 directly instead, because consent was already recorded at upload.
 
+Needs a signed-in user.
+
 Errors (same codes as the forensics API, FastAPI's {"detail": "..."} body)
+  401  not signed in
   400  consent missing or not true
   413  text longer than FARDNAMA_CLASSIFY_MAX_CHARS (default 20,000 characters)
   422  request validation error (for example `text` missing or not a string)
@@ -16,15 +19,16 @@ from __future__ import annotations
 import logging
 import os
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.auth.deps import current_user
 from app.services.classification import classify_text
 from app.services.classifier_model import ClassifierUnavailable
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["classification"])
+router = APIRouter(tags=["classification"], dependencies=[Depends(current_user)])
 
 MAX_TEXT_CHARS = int(os.getenv("FARDNAMA_CLASSIFY_MAX_CHARS", "20000"))
 

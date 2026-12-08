@@ -32,12 +32,13 @@ def test_settings_defaults(monkeypatch):
     assert settings.max_upload_bytes == 10485760
     assert settings.max_image_pixels == 40_000_000
     assert settings.app_env == "development"
-    assert settings.cors_origins == ["*"]
+    assert settings.cors_origins == ["http://localhost:5000", "http://127.0.0.1:5000"]
     assert settings.tesseract_cmd is None
 
 
 def test_settings_environment_overrides(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
     monkeypatch.setenv("FARDNAMA_UPLOAD_DIR", "/srv/evidence")
     monkeypatch.setenv("FARDNAMA_MAX_UPLOAD_BYTES", "2048")
     monkeypatch.setenv("FARDNAMA_MAX_IMAGE_PIXELS", "1000")
@@ -51,7 +52,7 @@ def test_settings_environment_overrides(monkeypatch):
     assert settings.max_upload_bytes == 2048
     assert settings.max_image_pixels == 1000
     assert settings.tesseract_cmd == "/usr/bin/tesseract"
-    assert settings.cors_origins == []
+    assert settings.cors_origins == ["http://localhost:5000", "http://127.0.0.1:5000"]
 
 
 def test_settings_parse_cors_origins(monkeypatch):
@@ -61,3 +62,11 @@ def test_settings_parse_cors_origins(monkeypatch):
     settings = get_settings()
 
     assert settings.cors_origins == ["a", "b"]
+
+
+def test_wildcard_origin_is_never_used_with_credentials(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "*, http://localhost:5000/")
+
+    get_settings.cache_clear()
+
+    assert get_settings().cors_origins == ["http://localhost:5000"]

@@ -139,7 +139,7 @@ def test_ocr_text_is_stored_encrypted_and_recorded(pipeline, case, session):
 def test_empty_ocr_text_is_recorded_as_empty(pipeline, case, session):
     item = pipeline.ingest(case.case_id, RAW, "png").evidence_id
     pipeline.record_ocr(case.case_id, item, "  ")
-    assert session.get(EvidenceRow, item).ocr_status == "empty"
+    assert session.get(EvidenceRow, item).ocr_status == "no_text"
 
 
 @pytest.mark.parametrize("stage,payload", [("FORENSICS", FORENSICS), ("CLASSIFY", CLASSIFICATION)])

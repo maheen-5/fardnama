@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageEnhance
 
 from app.api.forensics import router as forensics_router
+from app.auth.deps import CurrentUser, current_user
 from app.services.phash import (
     compare_hashes, compare_images, hamming_distance, phash_bytes, verdict_for,
 )
@@ -105,6 +106,9 @@ def test_invalid_image_bytes_raise_value_error():
 # ---- API (mounted on a test app, so this test does not depend on app/main.py) ----
 api = FastAPI()
 api.include_router(forensics_router, prefix="/api")
+# Sign-in itself is tested in test_auth.py; here the caller is a fixed signed-in user.
+api.dependency_overrides[current_user] = lambda: CurrentUser(
+    id="00000000-0000-4000-8000-000000000001", email="t@example.org", role="victim")
 client = TestClient(api)
 
 

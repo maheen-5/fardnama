@@ -4,8 +4,18 @@ from fastapi.testclient import TestClient
 
 from app.api import classify as classify_api
 from app.main import app
+from conftest import sign_in
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(app_runtime):
+    """Every request in this file is made by a signed-in user (test runtime from conftest)."""
+    headers, user = sign_in(client)
+    client.headers.update(headers)
+    yield user
+    client.headers.pop("Authorization", None)
 
 
 def post(body):

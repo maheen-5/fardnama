@@ -14,6 +14,7 @@ from app.api import evidence as evidence_api
 from app.main import app
 from app.runtime import Runtime, runtime_dependency
 from app.services.storage import LocalStorage
+from conftest import sign_in
 
 client = TestClient(app)
 
@@ -26,6 +27,15 @@ def runtime(factory, kek, tmp_path):
         session_factory=factory, kek=kek, backend=backend, mode="test")
     yield
     app.dependency_overrides.pop(runtime_dependency, None)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(runtime):
+    """Every request in this file is made by a signed-in victim."""
+    headers, user = sign_in(client)
+    client.headers.update(headers)
+    yield user
+    client.headers.pop("Authorization", None)
 
 
 def _png_bytes():

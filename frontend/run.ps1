@@ -2,15 +2,22 @@
 .SYNOPSIS
   Fetches packages and launches the FardNama Flutter app.
 
+.DESCRIPTION
+  Chrome is the supported demo target. The web app always runs on
+  http://localhost:5000, the origin the backend allows by default
+  (CORS_ORIGINS), so sign-in cookies work.
+
 .EXAMPLE
-  .\run.ps1              # runs in Chrome (default, no extra setup needed)
-  .\run.ps1 windows      # runs as a Windows desktop app
-  .\run.ps1 edge         # runs in Microsoft Edge
-  .\run.ps1 test         # runs the analyzer and widget tests instead
+  .\run.ps1                                  # Chrome on http://localhost:5000
+  .\run.ps1 edge                             # Microsoft Edge, same port
+  .\run.ps1 windows                          # Windows desktop app (not the demo target)
+  .\run.ps1 test                             # flutter analyze + flutter test
+  .\run.ps1 -ApiBaseUrl http://10.0.0.5:8000 # point at another backend
 #>
 param(
     [ValidateSet('chrome', 'edge', 'windows', 'test')]
-    [string]$Target = 'chrome'
+    [string]$Target = 'chrome',
+    [string]$ApiBaseUrl = 'http://localhost:8000'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,5 +37,9 @@ if ($Target -eq 'test') {
     exit $LASTEXITCODE
 }
 
-flutter run -d $Target
+$runArgs = @('run', '-d', $Target, "--dart-define=API_BASE_URL=$ApiBaseUrl")
+if ($Target -ne 'windows') {
+    $runArgs += @('--web-hostname', 'localhost', '--web-port', '5000')
+}
+flutter @runArgs
 exit $LASTEXITCODE

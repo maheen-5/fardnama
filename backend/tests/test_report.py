@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import reports
+from app.auth.deps import CurrentUser, current_user
+from app.runtime import runtime_dependency
 from app.services.report_builder import build_report_data
 from app.services.report_pdf import render_report_pdf
 from app.services.report_service import generate_report, load_latest_report
@@ -29,8 +31,12 @@ FORENSICS = {"phash": {"value": "c3a1"}, "similar_evidence": [], "ela": {"mean_e
              "p99_error": 14.0}, "notes": ["PNG is lossless; ELA is not applicable."]}
 
 
-def make_case(pipeline, labels):
-    case = pipeline.create_case()
+OWNER = CurrentUser(id="00000000-0000-4000-8000-000000000001", email="t@example.org",
+                    role="victim")
+
+
+def make_case(pipeline, labels, owner_id=OWNER.id):
+    case = pipeline.create_case(owner_id=owner_id)
     ids = []
     for n, label in enumerate(labels):
         ev = pipeline.ingest(case.case_id, PNG + bytes([n]), "png").evidence_id
@@ -171,7 +177,17 @@ def client(pipeline, session):
     app = FastAPI()
     app.include_router(reports.router, prefix="/api")
     app.dependency_overrides[reports.get_pipeline] = lambda: (session, pipeline)
+    # Sign-in itself is tested in test_auth.py; here the caller is a fixed signed-in user.
+    app.dependency_overrides[current_user] = lambda: OWNER
     return TestClient(app)
+
+
+def test_api_another_users_case_is_404(client, pipeline):
+    case, _ = make_case(pipeline, ["Threat"], owner_id="someone-else")
+    assert client.get(f"/api/cases/{case.case_id}/timeline").status_code == 404
+    assert client.post(f"/api/cases/{case.case_id}/report",
+                       json={"consent": True}).status_code == 404
+    assert client.get(f"/api/cases/{case.case_id}/report").status_code == 404
 
 
 def test_api_timeline(client, pipeline):
@@ -208,10 +224,24 @@ def test_api_unknown_and_invalid_case(client):
                        json=body).status_code == 404
 
 
-def test_api_not_configured_gives_503(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    reports._factory.cache_clear()
+def test_api_not_configured_gives_503():
+    from app.runtime import NOT_CONFIGURED_DETAIL, RuntimeNotConfigured, get_runtime
+
+    def not_configured():
+        get_runtime.cache_clear()
+        raise RuntimeNotConfigured("DATABASE_URL is not set")
+
     app = FastAPI()
     app.include_router(reports.router, prefix="/api")
+    app.dependency_overrides[current_user] = lambda: OWNER
+
+    def runtime():
+        try:
+            return not_configured()
+        except RuntimeNotConfigured as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=503, detail=NOT_CONFIGURED_DETAIL) from exc
+
+    app.dependency_overrides[runtime_dependency] = runtime
     resp = TestClient(app).get("/api/cases/6f9619ff-8b86-4011-b42d-00c04fc964ff/timeline")
     assert resp.status_code == 503

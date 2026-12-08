@@ -45,7 +45,9 @@ class CaseRow(Base):
     __tablename__ = "cases"
 
     case_id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    owner_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # users.id of the victim who created the case. Not a foreign key, so deleting (shredding) a
+    # case never depends on the account table.
+    owner_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     case_salt: Mapped[bytes] = mapped_column(LargeBinary)  # blinds Merkle leaves; 32 bytes
     case_commitment: Mapped[bytes] = mapped_column(LargeBinary, unique=True)  # H(case_id || salt)
     status: Mapped[str] = mapped_column(String(16), default="open")
@@ -151,6 +153,40 @@ class CaseSeverityRow(Base):
     possible_level: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
     rules_version: Mapped[str] = mapped_column(String(8))
     updated_ms: Mapped[int] = mapped_column(BigInteger)
+
+
+# ---- Accounts (app/auth) --------------------------------------------------------------------
+
+class UserRow(Base):
+    """A login account. Only the Argon2id hash of the password is stored."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)  # always lowercased
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(8))  # "victim" or "admin"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True),
+                                                             nullable=True)
+    # Raised to invalidate every access token issued before (logout, password reset).
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class RefreshTokenRow(Base):
+    """A refresh token, stored only as its SHA-256. Tokens of one login share a family."""
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    family_id: Mapped[str] = mapped_column(String(36), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True),
+                                                           nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 # ---- Append-only guards (ORM level) ---------------------------------------------------------

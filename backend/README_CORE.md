@@ -8,9 +8,10 @@ root helper and tests for the report's core edge cases.
 
 - Local file storage is used as a development placeholder; this is not the report's planned private IPFS storage.
 - Merkle code is a local prototype helper, not blockchain anchoring.
-- OCR supports images only in this core implementation. Other accepted file types are preserved and hashed, but are not OCR-processed.
+- Images are read by OCR (Tesseract); `.txt`, `.docx` and `.pdf` (text layer only) have their text extracted by `app/services/text_extract.py`. Both are recorded as the OCR stage and then classified. Pasted text is accepted at `POST /api/evidence/text`.
 - Tesseract must be installed separately on the computer running the backend.
-- Before deployment, restrict CORS, add authentication/authorization and case-level access controls, configure protected storage, and review privacy/security requirements.
+- Every API route needs a signed-in user (`app/auth`, `app/api/auth.py`) except `/health` and `/api/auth/signup|login|refresh`. Victims reach only their own cases (another user's case answers 404); `/api/admin/*` needs an admin account and returns integrity metadata only. Admins are created with `python -m app.cli create-admin --email ...`.
+- CORS allows exact origins only (`CORS_ORIGINS`, default `http://localhost:5000,http://127.0.0.1:5000`), with credentials for the refresh cookie.
 - Do not test with real victims' sensitive evidence; use synthetic/sample files.
 
 ## Run locally (from the repository root)
@@ -21,6 +22,9 @@ root helper and tests for the report's core edge cases.
 4. From the `backend` directory, run `uvicorn app.main:app --reload`.
 5. Open `http://127.0.0.1:8000/docs` to view the API.
 6. Run tests from `backend`: `python -m pytest -q`.
+
+Sign in first (`POST /api/auth/signup` or `/api/auth/login`, JSON `{"email", "password"}`) and send
+the returned `access_token` as `Authorization: Bearer <token>`. In `/docs`, use the Authorize button.
 
 The upload endpoint is `POST /api/evidence/upload` and accepts multipart fields:
 - `file`: evidence file
@@ -199,7 +203,7 @@ Not yet wired into the upload API; recording CIDs in PostgreSQL is a separate Fi
   also runs the concurrent-writers test. Demo: `python demo/demo_case_flow.py` (set `DATABASE_URL`
   and `IPFS_API_URL` to use real PostgreSQL and IPFS).
 
-The upload endpoint now uses this pipeline (see the top of this file). It is not protected by login yet;
-a migration tool (Alembic) can replace `init_db` later. If a stage fails after the files were stored,
+The upload endpoint now uses this pipeline (see the top of this file). It needs a signed-in user and
+new cases belong to that user (`cases.owner_id`); a migration tool (Alembic) can replace `init_db` later. If a stage fails after the files were stored,
 the database changes are rolled back, but the ciphertext already saved in storage stays as an orphan
 (it cannot be decrypted because the case key is rolled back with it).

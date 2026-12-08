@@ -10,8 +10,14 @@ Classification: the real model (about 34 MB) is not in Git, so the tests build a
 same structure as the file saved by fardnama-data/baseline/train_svm.py (dataset v2 and later):
     {"pipeline": TF-IDF + LinearSVC, "calibrator": CalibratedClassifierCV, "meta": {...}}
 It is trained on a handful of made-up sentences, so it checks the plumbing, not accuracy.
+
+Sign-in: every route except /health and /api/auth/signup|login|refresh needs an access token.
+``auth_test_settings`` (autouse) gives each test its own JWT secret, a cheap Argon2 hasher and
+empty rate-limit counters. ``sign_in(client)`` signs a new victim up through the API (or creates
+an admin directly, since admins cannot sign up) and returns the Authorization header and user.
 """
 import os
+import uuid
 
 import joblib
 import pytest
@@ -22,13 +28,20 @@ from sklearn.model_selection import KFold
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.svm import LinearSVC
 
+from argon2 import PasswordHasher
+
+from app.auth import passwords, ratelimit, tokens
+from app.auth.service import AuthService
 from app.database.connection import init_db, make_engine, make_session_factory
 from app.database.orm import Base
 from app.services.audit import reset_audit_cache
 from app.services.case_crypto import MasterKey
 from app.services.classifier_model import reset_classifier_cache
+from app.runtime import Runtime, runtime_dependency
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.storage import LocalStorage
+
+TEST_PASSWORD = "a-long-test-passphrase"
 
 TINY_DATA = {
     "Threat": ["tujhe maar dunga", "main tujhe maar dalunga", "ghar aa ke maar dunga",
@@ -128,3 +141,45 @@ def isolated_audit_log(tmp_path, monkeypatch):
     reset_audit_cache()
     yield path
     reset_audit_cache()
+
+
+@pytest.fixture(autouse=True)
+def auth_test_settings(tmp_path_factory, monkeypatch):
+    """Per-test JWT secret, cheap Argon2 parameters and fresh rate-limit counters."""
+    secret = tmp_path_factory.mktemp("jwt") / "jwt_secret"  # outside tmp_path: tests list it
+    secret.write_text("ab" * 32, encoding="utf-8")
+    monkeypatch.setenv("FARDNAMA_JWT_SECRET_FILE", str(secret))
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    tokens.reset_secret()
+    ratelimit.reset()
+    passwords.use_hasher(PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1))
+    yield
+    tokens.reset_secret()
+    ratelimit.reset()
+
+
+@pytest.fixture()
+def app_runtime(factory, kek, tmp_path):
+    """The main app wired to a test runtime (SQLite/PostgreSQL + encrypted files in tmp)."""
+    from app.main import app
+
+    rt = Runtime(session_factory=factory, kek=kek, backend=LocalStorage(tmp_path / "store"),
+                 mode="test")
+    app.dependency_overrides[runtime_dependency] = lambda: rt
+    yield rt
+    app.dependency_overrides.pop(runtime_dependency, None)
+
+
+def sign_in(client, role="victim", email=None, password=TEST_PASSWORD):
+    """Return ({"Authorization": "Bearer ..."}, user dict) for a new account of ``role``."""
+    email = email or f"{role}-{uuid.uuid4().hex[:10]}@example.org"
+    if role == "admin":
+        rt = client.app.dependency_overrides[runtime_dependency]()
+        with rt.session_factory.begin() as session:
+            AuthService(session).create_user(email, password, role="admin")
+        resp = client.post("/api/auth/login", json={"email": email, "password": password})
+    else:
+        resp = client.post("/api/auth/signup", json={"email": email, "password": password})
+    assert resp.status_code in (200, 201), resp.text
+    body = resp.json()
+    return {"Authorization": f"Bearer {body['access_token']}"}, body["user"]

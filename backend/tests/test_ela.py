@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from app.api.forensics import router as forensics_router
+from app.auth.deps import CurrentUser, current_user
 from app.services.ela import analyse, analyse_to_png, error_level, load_rgb, region_mean
 
 ROW_H = 40
@@ -92,6 +93,9 @@ def test_bad_input_and_quality():
 # ---- API (mounted on a test app, so this test does not depend on app/main.py) ----
 api = FastAPI()
 api.include_router(forensics_router, prefix="/api")
+# Sign-in itself is tested in test_auth.py; here the caller is a fixed signed-in user.
+api.dependency_overrides[current_user] = lambda: CurrentUser(
+    id="00000000-0000-4000-8000-000000000001", email="t@example.org", role="victim")
 client = TestClient(api)
 SAMPLE = jpeg_bytes(chat_rows(TEXTS))
 

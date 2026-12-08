@@ -1,3 +1,15 @@
+# FardNama — Continuous Deployment
+#
+# On every push to main (or on demand): build the backend image for linux/amd64,
+# push it to ghcr.io, then update the demo VM over SSH and check /health there.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   VM_HOST     public DNS name or IP of the VM (e.g. the EC2 instance)
+#   VM_USER     SSH user (ubuntu on the Ubuntu AMI)
+#   VM_SSH_KEY  private key whose public half is in ~/.ssh/authorized_keys on the VM
+# Without VM_HOST the job skips itself, so forks and new clones stay green.
+# The backend port is not public: the health check runs on the VM, through SSH.
+
 name: CD
 
 on:
@@ -24,86 +36,82 @@ jobs:
       - name: Detect deployment readiness
         id: detect
         env:
-          ORACLE_VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+          VM_HOST: ${{ secrets.VM_HOST }}
         run: |
-          present=true
-          if [ ! -f backend/Dockerfile ] || [ ! -f backend/requirements.txt ] || [ ! -d backend/app ]; then
-            present=false
-            echo "::notice title=Deployment skipped::backend/Dockerfile, backend/requirements.txt, and backend/app must all exist before deployment."
-          fi
-
           ready=true
-          if [ -z "$ORACLE_VM_HOST" ]; then
+          if [ ! -f backend/Dockerfile ] || [ ! -f backend/requirements.txt ] || [ ! -d backend/app ]; then
             ready=false
-            echo "::notice title=Deployment skipped::ORACLE_VM_HOST secret is not configured."
+            echo "::notice title=Deployment skipped::backend/Dockerfile, backend/requirements.txt and backend/app must all exist."
           fi
-
-          echo "present=${present}" >> "$GITHUB_OUTPUT"
+          if [ -z "$VM_HOST" ]; then
+            ready=false
+            echo "::notice title=Deployment skipped::The VM_HOST secret is not configured."
+          fi
           echo "ready=${ready}" >> "$GITHUB_OUTPUT"
 
       - name: Set lowercase owner
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         run: echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
 
-      - name: Set up QEMU
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push backend image
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
+      - name: Build and push backend image (amd64)
+        if: steps.detect.outputs.ready == 'true'
         uses: docker/build-push-action@v6
         with:
           context: ./backend
-          platforms: linux/arm64,linux/amd64
+          platforms: linux/amd64
           push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             ghcr.io/${{ env.OWNER_LC }}/fardnama-backend:${{ github.sha }}
             ghcr.io/${{ env.OWNER_LC }}/fardnama-backend:latest
 
-      - name: Deploy on Oracle VM
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
+      - name: Update the VM and check health over SSH
+        if: steps.detect.outputs.ready == 'true'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           BACKEND_TAG: ${{ github.sha }}
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.ORACLE_VM_HOST }}
-          username: ${{ secrets.ORACLE_VM_USER }}
-          key: ${{ secrets.ORACLE_VM_SSH_KEY }}
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
           envs: GHCR_TOKEN,GHCR_USER,BACKEND_TAG
+          command_timeout: 15m
           script: |
             set -e
             cd ~/fardnama
             git fetch origin main
             git checkout main
             git pull --ff-only
-            cd deployment
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            BACKEND_TAG=$BACKEND_TAG docker compose pull backend
-            BACKEND_TAG=$BACKEND_TAG docker compose up -d
+            export BACKEND_TAG
+            deployment/up.sh pull backend
+            deployment/up.sh up -d
+            docker logout ghcr.io
             docker image prune -f
-
-      - name: Smoke test
-        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.ready == 'true'
-        run: |
-          for i in $(seq 1 10); do
-            if curl -sf http://${{ secrets.ORACLE_VM_HOST }}:8000/health; then
-              exit 0
-            fi
-            sleep 6
-          done
-          echo "::error title=Smoke test failed::Backend health check never became healthy on ${ORACLE_VM_HOST}."
-          exit 1
+            for i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:8000/health; then
+                echo
+                echo "Backend is healthy (image $BACKEND_TAG)."
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Backend /health did not answer within 150 s"
+            deployment/up.sh ps
+            deployment/up.sh logs --tail=100 backend
+            exit 1

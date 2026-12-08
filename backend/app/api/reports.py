@@ -1,31 +1,27 @@
-"""Timeline and report endpoints (Section 9).
+"""Timeline and report endpoints (Section 9). Owner only: another user's case answers 404.
 
     GET  /api/cases/{case_id}/timeline   custody events in order
     POST /api/cases/{case_id}/report     build, store and record the PDF report (needs consent)
     GET  /api/cases/{case_id}/report     download the latest stored PDF
 
-``get_pipeline`` builds the pipeline from the environment (DATABASE_URL, the master key file, and
-STORAGE_BACKEND). The upload-endpoint wiring should share one dependency like it; tests replace it
-with ``app.dependency_overrides``. There is no user login in FYP-1, so these endpoints must only
-be reachable from the trusted app (Section 11 adds access control).
+``get_pipeline`` opens one transaction on the shared runtime (app.runtime), the same wiring the
+upload and summary endpoints use, so development mode (SQLite, local encrypted files) works end to
+end. Tests replace it with ``app.dependency_overrides``.
 """
 from __future__ import annotations
 
-import functools
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from app.config import get_settings
-from app.database.connection import make_engine, make_session_factory
-from app.services.case_crypto import MasterKey
+from app.auth.deps import CurrentUser, check_case_owner, current_user
+from app.runtime import Runtime, runtime_dependency
 from app.services.case_ledger import LedgerError
 from app.services.case_service import CaseNotFoundError
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.report_service import generate_report, load_latest_report
-from app.services.storage import LocalStorage
 from app.services.timeline import timeline_payload
 
 router = APIRouter(tags=["reports"])
@@ -36,31 +32,10 @@ class ReportRequest(BaseModel):
     include_text: bool = False
 
 
-@functools.lru_cache(maxsize=1)
-def _factory():
-    return make_session_factory(make_engine())
-
-
-def _storage(local_dir):
-    """Use the STORAGE_BACKEND switch (PR #27) when it is merged, otherwise local storage."""
-    try:
-        from app.services.storage_factory import build_storage
-    except ImportError:
-        return LocalStorage(local_dir)
-    return build_storage(local_dir=local_dir)
-
-
-def get_pipeline() -> Iterator[tuple]:
+def get_pipeline(runtime: Runtime = Depends(runtime_dependency)) -> Iterator[tuple]:
     """Yield (session, pipeline) inside one transaction (committed on success)."""
-    try:
-        factory = _factory()
-        storage = _storage(get_settings().upload_dir)
-        kek = MasterKey.from_file()
-    except Exception as exc:  # no database, key or storage configured on this server
-        raise HTTPException(status_code=503, detail="Reports are not configured on this server") \
-            from exc
-    with factory.begin() as session:
-        yield session, EvidencePipeline(session, kek, storage)
+    with runtime.session_factory.begin() as session:
+        yield session, EvidencePipeline(session, runtime.kek, runtime.backend)
 
 
 def _not_found(exc: Exception) -> HTTPException:
@@ -68,8 +43,10 @@ def _not_found(exc: Exception) -> HTTPException:
 
 
 @router.get("/cases/{case_id}/timeline")
-def get_timeline(case_id: str, deps=Depends(get_pipeline)):
-    _, pipeline = deps
+def get_timeline(case_id: str, deps=Depends(get_pipeline),
+                 user: CurrentUser = Depends(current_user)):
+    session, pipeline = deps
+    case_id = check_case_owner(session, case_id, user)
     try:
         info = pipeline.cases.get_case(case_id)
     except CaseNotFoundError as exc:
@@ -80,10 +57,12 @@ def get_timeline(case_id: str, deps=Depends(get_pipeline)):
 
 
 @router.post("/cases/{case_id}/report", status_code=201)
-def create_report(case_id: str, body: ReportRequest, deps=Depends(get_pipeline)):
+def create_report(case_id: str, body: ReportRequest, deps=Depends(get_pipeline),
+                  user: CurrentUser = Depends(current_user)):
+    session, pipeline = deps
+    case_id = check_case_owner(session, case_id, user)
     if not body.consent:
         raise HTTPException(status_code=400, detail="consent must be true")
-    session, pipeline = deps
     try:
         report = generate_report(pipeline, session, case_id, include_text=body.include_text)
     except CaseNotFoundError as exc:
@@ -103,8 +82,10 @@ def create_report(case_id: str, body: ReportRequest, deps=Depends(get_pipeline))
 
 
 @router.get("/cases/{case_id}/report")
-def download_report(case_id: str, deps=Depends(get_pipeline)):
-    _, pipeline = deps
+def download_report(case_id: str, deps=Depends(get_pipeline),
+                    user: CurrentUser = Depends(current_user)):
+    session, pipeline = deps
+    case_id = check_case_owner(session, case_id, user)
     try:
         pdf = load_latest_report(pipeline, case_id)
     except CaseNotFoundError as exc:
