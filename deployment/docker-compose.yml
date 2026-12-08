@@ -86,7 +86,9 @@ services:
       ETH_RPC_URL: http://ethereum:8545
       # the ollama service below; a laptop with Ollama installed overrides it in deployment/.env
       FARDNAMA_SLM_URL: ${FARDNAMA_SLM_URL:-http://ollama:11434}
-      FARDNAMA_CLASSIFIER_MODEL: /models/svm_v3_no_s1.joblib
+      FARDNAMA_CLASSIFIER_MODEL: /models/svm_v6_no_s1.joblib
+      # pinned hash of svm_v6_no_s1.joblib; a different file is refused before it is unpickled
+      FARDNAMA_CLASSIFIER_SHA256: ${FARDNAMA_CLASSIFIER_SHA256:-368b61048a2b965bb3e485f237d88f2788bb001571e279420fefd97078e64769}
     # the classifier is not in Git (about 34 MB); copy it here on each machine
     volumes:
       - ../fardnama-data/models:/models:ro
