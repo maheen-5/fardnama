@@ -205,12 +205,15 @@ jobs:
           cp .env.example .env
           mkdir -p deployment/secrets deployment/ipfs
           : > deployment/secrets/fardnama_kek
-          : > deployment/secrets/registrar_key
+          : > deployment/secrets/jwt_secret
           : > deployment/ipfs/swarm.key
           mkdir -p backend
 
-      - name: Validate docker compose
-        run: docker compose -f deployment/docker-compose.yml config --quiet
+      - name: Validate docker compose (all profiles, demo overlay)
+        run: |
+          deployment/up.sh config --quiet
+          deployment/up.sh --profile setup --profile slm config --quiet
+          FARDNAMA_DEMO=1 deployment/up.sh config --quiet
 
       - name: Install shellcheck
         run: |
@@ -219,14 +222,12 @@ jobs:
 
       - name: Shellcheck deployment scripts
         run: |
-          shellcheck deployment/ipfs/init.sh deployment/scripts/gen-secrets.sh
+          shellcheck deployment/ipfs/init.sh deployment/up.sh deployment/scripts/*.sh
 
   compose-smoke:
     name: Compose smoke test
     needs: backend
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_FILE: deployment/docker-compose.yml
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -237,7 +238,7 @@ jobs:
           bash deployment/scripts/gen-secrets.sh
 
       - name: Start the stack
-        run: docker compose -f "$COMPOSE_FILE" up -d --build
+        run: deployment/up.sh up -d --build
 
       - name: Wait for the backend
         run: |
@@ -251,11 +252,30 @@ jobs:
           echo "::error::Backend /health did not answer within 180 s"
           exit 1
 
+      - name: Sign up a test victim
+        id: auth
+        run: |
+          token="$(curl -sf -H 'Content-Type: application/json' \
+            -d '{"email":"ci.smoke@example.org","password":"ci-smoke-passphrase-1"}' \
+            http://localhost:8000/api/auth/signup | jq -r '.access_token // empty')"
+          if [ -z "$token" ]; then
+            echo "::error::sign-up returned no access token"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          # protected routes refuse requests without a token
+          status="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/cases)"
+          [ "$status" = "401" ] || { echo "::error::/api/cases without a token returned $status"; exit 1; }
+
       - name: Upload evidence and check the ledger
         id: upload
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           echo "FardNama compose smoke test" > /tmp/smoke.txt
-          response="$(curl -sf -F "file=@/tmp/smoke.txt;type=text/plain" -F consent=true \
+          response="$(curl -sf -H "Authorization: Bearer $TOKEN" \
+            -F "file=@/tmp/smoke.txt;type=text/plain" -F consent=true \
             http://localhost:8000/api/evidence/upload)"
           echo "$response" | jq .
           echo "$response" | jq -e '.ledger.verified == true' > /dev/null \
@@ -277,33 +297,13 @@ jobs:
             echo "::notice title=Anchoring check skipped::blockchain/package.json not found in this commit."
           fi
 
-      - name: Set up Node.js 22
-        if: steps.chain.outputs.present == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: blockchain/package-lock.json
-
-      - name: Deploy EvidenceRegistry to the local chain
-        if: steps.chain.outputs.present == 'true'
-        working-directory: blockchain
-        env:
-          ETH_RPC_URL: http://127.0.0.1:8545
-        run: |
-          npm ci
-          npm run deploy:local
-
-      - name: Point the backend at the registry
+      - name: Deploy EvidenceRegistry with the one-shot setup service
         if: steps.chain.outputs.present == 'true'
         run: |
-          address="$(jq -r '.address // empty' blockchain/deployments/localhost.json)"
-          if [ -z "$address" ]; then
-            echo "::error::No address in blockchain/deployments/localhost.json"
-            exit 1
-          fi
-          echo "REGISTRY_ADDRESS=$address" >> .env
-          docker compose -f "$COMPOSE_FILE" up -d backend
+          bash deployment/scripts/deploy-registry.sh
+          grep -q '^REGISTRY_ADDRESS=0x' .env || { echo "::error::REGISTRY_ADDRESS not written"; exit 1; }
+          # running it again keeps the same contract
+          bash deployment/scripts/deploy-registry.sh | grep -q 'already deployed'
 
       - name: Wait for the backend again
         if: steps.chain.outputs.present == 'true'
@@ -322,9 +322,11 @@ jobs:
         if: steps.chain.outputs.present == 'true'
         env:
           CASE_ID: ${{ steps.upload.outputs.case_id }}
+          TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           echo "FardNama compose smoke test, second file" > /tmp/smoke2.txt
-          response="$(curl -sf -F "file=@/tmp/smoke2.txt;type=text/plain" -F consent=true \
+          response="$(curl -sf -H "Authorization: Bearer $TOKEN" \
+            -F "file=@/tmp/smoke2.txt;type=text/plain" -F consent=true \
             -F "case_id=$CASE_ID" http://localhost:8000/api/evidence/upload)"
           echo "$response" | jq .
           echo "$response" | jq -e '.anchor.status == "anchored"' > /dev/null \
@@ -333,9 +335,9 @@ jobs:
       - name: Show container state and logs
         if: failure()
         run: |
-          docker compose -f "$COMPOSE_FILE" ps
-          docker compose -f "$COMPOSE_FILE" logs --tail=200
+          deployment/up.sh ps
+          deployment/up.sh logs --tail=200
 
       - name: Tear down
         if: always()
-        run: docker compose -f "$COMPOSE_FILE" down -v
+        run: deployment/up.sh down -v
