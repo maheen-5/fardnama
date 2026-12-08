@@ -157,6 +157,11 @@ def get_classifier() -> LoadedClassifier:
     return _cached
 
 
+def loaded_classifier() -> Optional[LoadedClassifier]:
+    """The model if it has been loaded already; never loads it (used by /health)."""
+    return _cached
+
+
 def reset_classifier_cache() -> None:
     """Forget the loaded model (tests, or after replacing the file)."""
     global _cached

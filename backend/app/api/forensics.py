@@ -2,9 +2,9 @@
 
 Perceptual hashing (pHash) and error level analysis (ELA).
 
-These endpoints only analyse the uploaded images and return results; they do not store
-anything. Upload limits and accepted image types are reused from the evidence endpoint
-(app/api/evidence.py) so both parts of the API follow the same rules.
+These endpoints need a signed-in user. They only analyse the uploaded images and return
+results; they do not store anything. Upload limits and accepted image types are reused from
+the evidence endpoint (app/api/evidence.py) so both parts of the API follow the same rules.
 
 Every call, accepted or rejected, is written to the tamper-evident audit log
 (app/services/audit.py): action, outcome, status code and the SHA-256 of the inputs and the
@@ -14,16 +14,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 
 from app.api.evidence import IMAGE_EXTENSIONS, MAX_UPLOAD_BYTES, enforce_pixel_limit
+from app.auth.deps import current_user
 from app.services.audit import audited
 from app.services.custody_payload import output_hash
 from app.services.ela import DEFAULT_QUALITY, analyse, analyse_to_png
 from app.services.hashing import sha256_bytes
 from app.services.phash import DEFAULT_HASH_SIZE, compare_images, phash_bytes
 
-router = APIRouter(prefix="/forensics", tags=["forensics (prototype)"])
+router = APIRouter(prefix="/forensics", tags=["forensics (prototype)"],
+                   dependencies=[Depends(current_user)])
 
 HASH_SIZE_QUERY = Query(
     DEFAULT_HASH_SIZE,

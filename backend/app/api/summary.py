@@ -3,6 +3,8 @@
     POST /api/cases/{case_id}/summary   queue generation; 202 with status "pending"
     GET  /api/cases/{case_id}/summary   the job's state in this process, else the stored summary
 
+Owner only: another user's case answers 404.
+
 One summary takes about 80 s on our hardware and the model must never run twice at once, so jobs
 run in ONE background worker thread, one at a time, in the order they were requested. Each job
 opens its own database session from the runtime and commits when summarize_case returns.
@@ -24,8 +26,8 @@ from typing import Callable, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
+from app.auth.deps import CurrentUser, check_case_owner, current_user
 from app.runtime import Runtime, runtime_dependency
-from app.services.case_service import CaseNotFoundError, normalise_id
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.slm_client import SLMClient, get_slm_client
 from app.services.summarizer import DISCLAIMER, SCHEMA_VERSION, model_info, summarize_case
@@ -125,31 +127,26 @@ def reset_jobs() -> None:
         _jobs.clear()
 
 
-def _check_case(runtime: Runtime, case_id: str) -> str:
-    try:
-        case_id = normalise_id(case_id, "case_id")
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="case_id must be a valid UUID") from exc
+def _check_case(runtime: Runtime, case_id: str, user: CurrentUser) -> str:
+    """The canonical case id if the caller owns the case (404 otherwise, 422 if malformed)."""
     with runtime.session_factory() as session:
-        pipeline = EvidencePipeline(session, runtime.kek, runtime.backend)
-        try:
-            return pipeline.cases.get_case(case_id).case_id
-        except CaseNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="Case not found.") from exc
+        return check_case_owner(session, case_id, user)
 
 
 @router.post("/cases/{case_id}/summary", status_code=202)
-def request_summary(case_id: str, runtime: Runtime = Depends(runtime_dependency)):
+def request_summary(case_id: str, runtime: Runtime = Depends(runtime_dependency),
+                    user: CurrentUser = Depends(current_user)):
     """Start generating the case summary. Poll GET until status is ready or failed."""
-    case_id = _check_case(runtime, case_id)
+    case_id = _check_case(runtime, case_id, user)
     job = _enqueue(runtime, case_id)
     return JSONResponse(status_code=202, content=dict(job))
 
 
 @router.get("/cases/{case_id}/summary")
-def get_summary(case_id: str, runtime: Runtime = Depends(runtime_dependency)):
+def get_summary(case_id: str, runtime: Runtime = Depends(runtime_dependency),
+                user: CurrentUser = Depends(current_user)):
     """The pending or failed job in this process, otherwise the latest stored summary."""
-    case_id = _check_case(runtime, case_id)
+    case_id = _check_case(runtime, case_id, user)
     with _lock:
         job = _jobs.get(case_id)
         if job is not None:

@@ -6,13 +6,17 @@ from typing import Optional, Sequence
 import pytest
 from fastapi.testclient import TestClient
 
+from sqlalchemy import select
+
 from app.api import summary as summary_api
+from app.database.orm import UserRow
 from app.main import app
 from app.runtime import Runtime, runtime_dependency
 from app.services.evidence_pipeline import EvidencePipeline
 from app.services.slm_client import SLMResult, SLMUnavailable
 from app.services.storage import LocalStorage
 from app.services.summarizer import DISCLAIMER
+from conftest import sign_in
 
 MODEL_TAG = "phi4-mini:3.8b-q4_K_M"
 ANSWER = ("SUMMARY: Item 1 was classified as Harassment.\n"
@@ -64,14 +68,18 @@ def fake(monkeypatch):
 
 
 @pytest.fixture()
-def http():
-    return TestClient(app)
+def http(runtime):
+    """A client signed in as the (only) victim of the test; make_case gives that user the case."""
+    client = TestClient(app)
+    client.headers.update(sign_in(client)[0])
+    return client
 
 
 def make_case(runtime, with_evidence=True) -> str:
     with runtime.session_factory.begin() as session:
+        owner = session.execute(select(UserRow.id)).scalar_one()
         pipeline = EvidencePipeline(session, runtime.kek, runtime.backend)
-        case_id = pipeline.create_case().case_id
+        case_id = pipeline.create_case(owner_id=owner).case_id
         if with_evidence:
             ing = pipeline.ingest(case_id, b"\x89PNG screenshot", "png")
             pipeline.record_ocr(case_id, ing.evidence_id, "tu pagal hai")

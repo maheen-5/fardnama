@@ -2,6 +2,7 @@
 import io
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
@@ -9,8 +10,18 @@ from app.main import app
 from app.services import audit
 from app.services.audit import GENESIS_HASH, audited, record, verify_audit_log
 from app.services.hashing import sha256_bytes
+from conftest import sign_in
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(app_runtime):
+    """Every request in this file is made by a signed-in user (test runtime from conftest)."""
+    headers, user = sign_in(client)
+    client.headers.update(headers)
+    yield user
+    client.headers.pop("Authorization", None)
 
 
 def png_bytes(color=(240, 240, 240), text="hello") -> bytes:
