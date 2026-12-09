@@ -9,6 +9,7 @@ import '../../l10n/app_copy.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/layout.dart';
+import 'inspector/pipeline_studio.dart';
 
 /// System Console for operators. It only ever shows integrity metadata:
 /// hashes, CIDs, Merkle roots and anchors. The admin API returns no
@@ -48,8 +49,8 @@ class _AdminConsoleState extends State<AdminConsole> {
         final body = switch (_tab) {
           0 => HealthBoard(api: api, t: t),
           1 => CasesTable(api: api, t: t, onInspect: _inspect),
-          2 => PipelineInspector(
-              key: ValueKey('inspect-$_inspectCase'), api: api, t: t, caseId: _inspectCase,
+          2 => PipelineStudio(
+              key: ValueKey('studio-$_inspectCase'), api: api, t: t, caseId: _inspectCase,
               onPickCase: () => setState(() => _tab = 1)),
           _ => LiveView(api: api, t: t, interval: widget.livePollInterval),
         };
@@ -118,15 +119,18 @@ class _AdminConsoleState extends State<AdminConsole> {
                 ]),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: body,
-                    ),
-                  ),
-                ),
+                // The pipeline page lays itself out full height (rail, pages, terminal).
+                child: _tab == 2
+                    ? body
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1180),
+                            child: body,
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),
